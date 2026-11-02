@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 . ./test-lib.sh
 
 TARGET=../shirudo-target
+RUNTIME=../shirudo-runtime
 OPERATOR=../shirudo
 
 if ! command -v readelf >/dev/null 2>&1 || [ ! -x "$TARGET" ]; then
@@ -22,13 +23,13 @@ test_expect_success 'target is static PIE without an interpreter or shared depen
 
 if command -v veritysetup >/dev/null 2>&1 && command -v mkfs.ext4 >/dev/null 2>&1 &&
    command -v debugfs >/dev/null 2>&1 && command -v llvm-strip >/dev/null 2>&1 &&
-   [ -x ../tools/shirudo-build/shirudo-build ]; then
+   [ -x ../tools/shirudo-build/shirudo-build ] && [ -x "$RUNTIME" ]; then
 	test_expect_success 'the default runtime image holds the target binary' '
-		sh ../.github/scripts/check-runtime-image.sh "$TARGET"
+		sh ../.github/scripts/check-runtime-image.sh "$RUNTIME" "$TARGET"
 	'
 else
 	TAP_COUNT=$((TAP_COUNT + 1))
-	printf 'ok %d - the default runtime image holds the target binary # SKIP no image tools\n' \
+	printf 'ok %d - the default runtime image holds the target binary # SKIP no image tools or runtime binary\n' \
 		"$TAP_COUNT"
 fi
 

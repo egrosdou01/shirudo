@@ -555,7 +555,7 @@ the commit at ``HEAD`` alone without them.
        the deb and rpm operator packages install. A ``SANITIZE`` build
        fails it, because it also links the sanitizer runtimes or, with
        clang, the libraries they need.
-   * - ``check-runtime-image.sh <binary>``
+   * - ``check-runtime-image.sh <runtime> <bootstrap>``
      - That a runtime image of the default size of
        ``shirudo-gen-runtime`` holds the target binary, and how much
        space it leaves. When it fails, raise ``size=`` in
