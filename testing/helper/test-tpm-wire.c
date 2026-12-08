@@ -168,6 +168,16 @@ int main(int argc, char **argv)
 		puthex(name, sizeof(name));
 		return 0;
 	}
+	if (strcmp(argv[1], "ek-name") == 0 && argc == 3) {
+		__u8 name[TPM_EK_NAME_LEN];
+		size_t name_len;
+
+		if (gethex(argv[2], buf, sizeof(buf), &len) ||
+		    tpm_ek_name(buf, len, name, &name_len))
+			return 1;
+		puthex(name, name_len);
+		return 0;
+	}
 	if (strcmp(argv[1], "ecc-public") == 0 && argc == 3) {
 		struct tpm_ecc_public pub;
 		int ret;

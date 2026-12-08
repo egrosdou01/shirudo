@@ -112,9 +112,13 @@ int tpm_nv_name(__u32 index, __u32 attrs,
 /* -EINVAL unless the public area names itself with SHA-256. */
 int tpm_object_name(const __u8 *public, size_t len,
 		    __u8 name[TPM_NAME_LEN]) __must_check;
-/* -EINVAL unless the public area names itself with SHA-384. */
-int tpm_object_name_sha384(const __u8 *public, size_t len,
-			   __u8 name[TPM_EK_NAME_LEN]) __must_check;
+
+/*
+ * Name of an endorsement key, whose name algorithm is SHA-256 or
+ * SHA-384: TPM_NAME_LEN or TPM_EK_NAME_LEN bytes.
+ */
+int tpm_ek_name(const __u8 *public, size_t len, __u8 name[TPM_EK_NAME_LEN],
+		size_t *name_len) __must_check;
 
 /*
  * Qualified name of a primary object: nameAlg || SHA-256(hierarchy
@@ -142,16 +146,18 @@ extern const __u8 shirudo_tpm_ek_policy[TPM_DIGEST_LEN];
 extern const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN];
 
 /*
- * A TPMT_PUBLIC of the shapes shirudo makes or checks: a P-384 or
- * RSA-2048 key named with SHA-256 or SHA-384, its policy absent or a
- * digest of the name algorithm, its symmetric protector absent,
- * AES-128-CFB or AES-256-CFB, its scheme absent or ECDSA with SHA-384.
+ * A TPMT_PUBLIC of a key evidence carries, its policy absent or a digest
+ * of the name algorithm: a SHA-384-named P-384 key that protects with
+ * AES-256-CFB and has no scheme, which only an endorsement key is; a
+ * SHA-256-named P-384 key without a protector that signs with ECDSA and
+ * SHA-384, which only an attestation key is; or a SHA-256-named RSA-2048
+ * key that protects with AES-128-CFB and has no scheme.
  */
 struct tpm_public {
 	__u16		type;
 	__u16		name_alg;
 	__u32		attrs;
-	size_t		policy_len;	/* 0 or the name algorithm's */
+	size_t		policy_len;	/* 0 or name_alg's digest */
 	__u8		policy[TPM_SHA384_LEN];
 	__u16		sym_alg;
 	__u16		sym_bits;

@@ -1160,18 +1160,6 @@ static bool ek_template_matches(const struct tpm_public *pub, bool rsa)
 	return rsa ? ek_template_rsa2048(pub) : ek_template_p384(pub);
 }
 
-/* The name of an endorsement key, in its own name algorithm. */
-static int ek_name_of(const __u8 *public, size_t len,
-		      __u8 name[TPM_EK_NAME_LEN], size_t *name_len)
-{
-	if (len >= 4 && get_be16(public + 2) == TPM_ALG_SHA384) {
-		*name_len = TPM_EK_NAME_LEN;
-		return tpm_object_name_sha384(public, len, name);
-	}
-	*name_len = TPM_NAME_LEN;
-	return tpm_object_name(public, len, name);
-}
-
 static bool ek_name_is(const __u8 *name, size_t len, const __u8 *want,
 		       size_t want_len)
 {
@@ -1201,8 +1189,8 @@ static int verify_ek(struct verify *v)
 		parsed = tpm_public_parse(ek_public, ek_public_len,
 					  &ek_pub) == 0;
 		say(rep, parsed &&
-		    !ek_name_of(ek_public, ek_public_len, computed,
-				&computed_len) &&
+		    !tpm_ek_name(ek_public, ek_public_len, computed,
+				 &computed_len) &&
 		    ek_name_is(computed, computed_len, ek_name, ek_name_len),
 		    "endorsement key: name matches its public area");
 		say(rep, parsed && ek_template_matches(&ek_pub, rsa), "%s",
@@ -1903,8 +1891,8 @@ int attest_challenge_make(const char *evidence, size_t len,
 		    "endorsement key: the pinned key");
 
 	/* The key must be an endorsement key, not any decryption key. */
-	say(&rep, !ek_name_of(ek_public, ek_public_len, computed,
-			      &computed_len) &&
+	say(&rep, !tpm_ek_name(ek_public, ek_public_len, computed,
+			       &computed_len) &&
 	    ek_name_is(computed, computed_len, ek_name, ek_name_len),
 	    "endorsement key: name matches its public area");
 	say(&rep, ek_template_matches(&pub, rsa), "%s", ek_template_line(rsa));

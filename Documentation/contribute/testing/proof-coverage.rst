@@ -857,18 +857,22 @@ Attestation, event logs, and TPM
    * - ``tpm-public``
      - ``tpm_public_parse()``, ``tpm_ecc_public_parse()``
      - Every input
-     - Accepts only the key shapes shirudo uses, P-384 or RSA-2048 with
-       a 256-byte modulus, named with SHA-256 or SHA-384, each spanning
-       exactly the input; an attestation key signs with SHA-384 and is
-       named with SHA-256
+     - Accepts only the three keys of evidence, each spanning exactly
+       the input: with a SHA-384 name only P-384 with AES-256-CFB and no
+       scheme, as an endorsement key is; with a SHA-256 name P-384 as an
+       ECDSA key over SHA-384 without a symmetric algorithm, as an
+       attestation key is, or RSA-2048 with a 256-byte modulus,
+       AES-128-CFB and no scheme
    * - ``tpm-digest``
      - The policy, name and cpHash digests of :src:`util/tpm_wire.c`,
-       the register's policy, ``tpm_writer_auth_hash()``
+       ``tpm_ek_name()``, the register's policy,
+       ``tpm_writer_auth_hash()``
      - Names of any length, every PCR mask, up to 24 PCR values, SHA-256
        and SHA-384 as any result
      - Each reads only whole inputs and writes only its output; an object
-       name of either hash has a public area of 4 bytes or more; a writer's
-       authorization takes a nonce of 1 to 64 bytes
+       name has a public area of 4 bytes or more; an endorsement key's
+       name is 34 bytes of SHA-256 or 50 of SHA-384, as its public area
+       says; a writer's authorization takes a nonce of 1 to 64 bytes
    * - ``tpm-kdf``
      - ``tpm_kdfa()``, ``tpm_kdfe()``, ``tpm_credential_protect()``
      - Every hash and AES key size, labels up to 66 bytes, outputs up to

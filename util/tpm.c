@@ -1187,18 +1187,6 @@ static int marshal_signature(const TPMT_SIGNATURE *sig, __u8 *out,
  * marshalled public area and its name, the latter checked against the
  * area so that what the evidence carries is what the TPM named.
  */
-/* The name of a public area named with SHA-256 or with SHA-384. */
-static int key_name(const __u8 *public, size_t len,
-		    __u8 name[TPM_EK_NAME_LEN], size_t *name_len)
-{
-	if (len >= 4 && get_be16(public + 2) == TPM_ALG_SHA384) {
-		*name_len = TPM_EK_NAME_LEN;
-		return tpm_object_name_sha384(public, len, name);
-	}
-	*name_len = TPM_NAME_LEN;
-	return tpm_object_name(public, len, name);
-}
-
 static int endorsement_primary(struct tpm *t,
 			       const TPM2B_PUBLIC *in_pub, const char *what,
 			       struct tpm_key *key)
@@ -1236,8 +1224,8 @@ static int endorsement_primary(struct tpm *t,
 			      sizeof(key->public), &key->public_len);
 	Esys_Free(out_pub);
 	if (!err)
-		err = key_name(key->public, key->public_len, computed,
-			       &computed_len);
+		err = tpm_ek_name(key->public, key->public_len, computed,
+				  &computed_len);
 	if (!err) {
 		ret = Esys_TR_GetName(t->esys, handle, &name);
 		if (ret != TSS2_RC_SUCCESS || name->size != computed_len ||

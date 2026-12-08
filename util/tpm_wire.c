@@ -290,6 +290,14 @@ int tpm_nv_name(__u32 index, __u32 attrs,
 	return sha256_buffer(pub, sizeof(pub), name + 2);
 }
 
+/* The bytes of hash's digest, 0 for a hash shirudo does not use. */
+static size_t hash_len(__u16 hash)
+{
+	if (hash == TPM_ALG_SHA256)
+		return CRYPTO_SHA256_LEN;
+	return hash == TPM_ALG_SHA384 ? CRYPTO_SHA384_LEN : 0;
+}
+
 int tpm_object_name(const __u8 *public, size_t len,
 		    __u8 name[TPM_NAME_LEN])
 {
@@ -303,16 +311,18 @@ int tpm_object_name(const __u8 *public, size_t len,
 	return sha256_buffer(public, len, name + 2);
 }
 
-int tpm_object_name_sha384(const __u8 *public, size_t len,
-			   __u8 name[TPM_EK_NAME_LEN])
+int tpm_ek_name(const __u8 *public, size_t len, __u8 name[TPM_EK_NAME_LEN],
+		size_t *name_len)
 {
 	struct reader r = { public, len };
 	__u16 type, alg;
 
-	if (get16(&r, &type) || get16(&r, &alg) ||
-	    alg != TPM_ALG_SHA384)
+	if (get16(&r, &type) || get16(&r, &alg) || !hash_len(alg))
 		return -EINVAL;
-	put_be16(name, TPM_ALG_SHA384);
+	put_be16(name, alg);
+	*name_len = 2 + hash_len(alg);
+	if (alg == TPM_ALG_SHA256)
+		return sha256_buffer(public, len, name + 2);
 	return sha384_buffer(public, len, name + 2);
 }
 
@@ -342,19 +352,30 @@ const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN] = {
 	0xf3, 0xf8, 0x0e, 0x12,
 };
 
-/* The bytes of hash's digest, 0 for a hash shirudo does not use. */
-static size_t hash_len(__u16 hash)
+static bool protects_with(const struct tpm_public *pub, __u16 bits)
 {
-	if (hash == TPM_ALG_SHA256)
-		return CRYPTO_SHA256_LEN;
-	return hash == TPM_ALG_SHA384 ? CRYPTO_SHA384_LEN : 0;
+	return pub->sym_alg == TPM_ALG_AES && pub->sym_bits == bits &&
+	       pub->sym_mode == TPM_ALG_CFB;
 }
 
-static bool sym_valid(const struct tpm_public *p)
+/*
+ * The keys of evidence: the endorsement key on P-384, which alone has a
+ * SHA-384 name, the attestation key, which signs and protects nothing,
+ * and the endorsement key on RSA-2048. The parser has held an ECC key
+ * to P-384.
+ */
+static bool shape_valid(const struct tpm_public *pub)
 {
-	return p->sym_alg == TPM_ALG_NULL ||
-	       (p->sym_alg == TPM_ALG_AES && p->sym_mode == TPM_ALG_CFB &&
-		(p->sym_bits == 128 || p->sym_bits == 256));
+	if (pub->name_alg == TPM_ALG_SHA384)
+		return pub->type == TPM_ALG_ECC && protects_with(pub, 256) &&
+		       pub->scheme == TPM_ALG_NULL;
+	if (pub->type == TPM_ALG_ECC)
+		return pub->sym_alg == TPM_ALG_NULL &&
+		       pub->scheme == TPM_ALG_ECDSA &&
+		       pub->scheme_hash == TPM_ALG_SHA384;
+	return protects_with(pub, 128) && pub->scheme == TPM_ALG_NULL &&
+	       pub->rsa_bits == 2048 && pub->n_len == 256 &&
+	       (!pub->rsa_exponent || pub->rsa_exponent == 65537);
 }
 
 int tpm_public_parse(const __u8 *buf, size_t len,
@@ -366,12 +387,11 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	__u16 kdf;
 
 	memset(out, 0, sizeof(*out));
-	if (get16(&r, &out->type) || get16(&r, &out->name_alg) ||
-	    get32(&r, &out->attrs) ||
-	    get2b(&r, &policy, &out->policy_len, sizeof(out->policy)))
+	if (get16(&r, &out->type) || get16(&r, &out->name_alg))
 		return -EINVAL;
 	digest_len = hash_len(out->name_alg);
-	if (!digest_len ||
+	if (!digest_len || get32(&r, &out->attrs) ||
+	    get2b(&r, &policy, &out->policy_len, digest_len) ||
 	    (out->policy_len && out->policy_len != digest_len))
 		return -EINVAL;
 	memcpy(out->policy, policy, out->policy_len);
@@ -408,24 +428,17 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	}
 	if (r.left != 0)
 		return -EINVAL;
-	if (!sym_valid(out) ||
-	    (out->scheme != TPM_ALG_NULL &&
-	     (out->scheme != TPM_ALG_ECDSA ||
-	      out->scheme_hash != TPM_ALG_SHA384)) ||
-	    (out->type == TPM_ALG_RSA &&
-	     (out->rsa_bits != 2048 || out->n_len != 256 ||
-	      (out->rsa_exponent && out->rsa_exponent != 65537))))
-		return -EPROTONOSUPPORT;
-	return 0;
+	return shape_valid(out) ? 0 : -EPROTONOSUPPORT;
 }
 
 int tpm_public_marshal(const struct tpm_public *pub,
 		       __u8 *out, size_t cap, size_t *len)
 {
 	size_t need = 2 + 2 + 4 + 2 + pub->policy_len + 2 + 2, off = 0;
+	size_t digest_len = hash_len(pub->name_alg);
 	size_t point_len = 0;
 
-	if (pub->policy_len > sizeof(pub->policy))
+	if (!digest_len || (pub->policy_len && pub->policy_len != digest_len))
 		return -EINVAL;
 	if (pub->sym_alg != TPM_ALG_NULL)
 		need += 4;
@@ -487,9 +500,8 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 	ret = tpm_public_parse(buf, len, &pub);
 	if (ret)
 		return ret;
-	if (pub.type != TPM_ALG_ECC || pub.curve != TPM_ECC_NIST_P384 ||
-	    pub.name_alg != TPM_ALG_SHA256 || pub.sym_alg != TPM_ALG_NULL ||
-	    pub.scheme != TPM_ALG_ECDSA)
+	/* The one key on a curve that has a SHA-256 name. */
+	if (pub.type != TPM_ALG_ECC || pub.name_alg != TPM_ALG_SHA256)
 		return -EPROTONOSUPPORT;
 	out->attrs = pub.attrs;
 	out->scheme = pub.scheme;

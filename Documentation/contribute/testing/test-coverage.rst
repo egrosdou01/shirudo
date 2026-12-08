@@ -403,8 +403,10 @@ signed config image.
    * - Test
      - Covers
    * - ``t4001-tpm-wire``
-     - Policy digests, names and attestation structures against values
-       computed independently
+     - Policy digests, names, attestation structures, key derivations
+       and credential blobs against values computed independently; the
+       public areas of the three keys of evidence, and the refusal of
+       every other pairing of name algorithm, cipher and scheme
    * - ``t4002-eventlog-pending``
      - The initrd's pending record and its adoption
    * - ``t4003-register``

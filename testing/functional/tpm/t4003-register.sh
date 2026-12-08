@@ -342,8 +342,8 @@ test_expect_success 'challenge refuses a key that is not an endorsement key' '
 	python3 - "$WORK/evidence.json" "$WORK/fake-ek.json" "$WORK/ecc-ek.json" <<"PY" &&
 import hashlib, json, os, struct, sys
 d = json.load(open(sys.argv[1]))
-pub = struct.pack(">HHIHHHHH", 0x0023, 0x000c, 0x00040072, 0, 0x0010,
-                  0x0010, 0x0004, 0x0010)
+pub = struct.pack(">HHIHHHHHHH", 0x0023, 0x000c, 0x00030072, 0, 0x0006,
+                  256, 0x0043, 0x0010, 0x0004, 0x0010)
 pub += struct.pack(">H", 48) + os.urandom(48) + struct.pack(">H", 48) + os.urandom(48)
 d["ek"] = {"type": "ecc-p384", "public": pub.hex(),
            "name": "000c" + hashlib.sha384(pub).hexdigest()}

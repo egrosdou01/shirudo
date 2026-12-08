@@ -145,6 +145,65 @@ test_expect_success 'an attestation key of another curve or hash is refused' '
 	./$H ecc-public "0023000b00050032000000100018000b00040010""0030$x""0030$y" | grep -qx "rc=-93"
 '
 
+# The endorsement keys of the TCG templates up to their unique field:
+# on P-384 a SHA-384 name, a policy of 48 bytes, AES-256-CFB and no
+# scheme, on RSA-2048 a SHA-256 name, a policy of 32 bytes and
+# AES-128-CFB.
+POLICY32=$(py "print(\"ab\"*32)")
+POLICY48=$(py "print(\"ab\"*48)")
+POINT48="0030$(py "print(\"33\"*48)")0030$(py "print(\"44\"*48)")"
+N2048="0100$(py "print(\"80\" + \"00\"*254 + \"01\")")"
+EK384="0023000c000300f20030$POLICY48""0006010000430010""00040010$POINT48"
+EKRSA="0001000b000300b20020$POLICY32""0006008000430010""080000000000$N2048"
+
+test_expect_success 'an endorsement key has the name of its name algorithm' '
+	want=$(py "import hashlib; print(\"000c\" + hashlib.sha384(bytes.fromhex(\"$EK384\")).hexdigest())") &&
+	[ "$(./$H ek-name $EK384)" = "$want" ] &&
+	! ./$H object-name $EK384 &&
+	./$H ecc-public $EK384 | grep -qx "rc=-93" &&
+	out=$(./$H public $EKRSA) &&
+	echo "$out" | grep -qx "rc=0" &&
+	echo "$out" | grep -q "^type=0x0001 name_alg=0x000b attrs=0x000300b2 policy_len=32 sym=0x0006/128/0x0043 scheme=0x0010/0x0000 " &&
+	echo "$out" | grep -qx "marshal_rc=0 same=1" &&
+	want=$(py "import hashlib; print(\"000b\" + hashlib.sha256(bytes.fromhex(\"$EKRSA\")).hexdigest())") &&
+	[ "$(./$H object-name $EKRSA)" = "$want" ] &&
+	[ "$(./$H ek-name $EKRSA)" = "$want" ]
+'
+
+test_expect_success 'a SHA-384 name is for the endorsement key on P-384 alone' '
+	./$H public "0023000c000300f20030$POLICY48""0006008000430010""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000c000300f20030$POLICY48""00100010""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000c000300f20030$POLICY48""000601000043""0018000c""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000c000500320030$POLICY48""0010""0018000c""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0001000c000300f20030$POLICY48""0006010000430010""080000000000$N2048" | grep -qx "rc=-93"
+'
+
+test_expect_success 'a P-384 key with a SHA-256 name signs with SHA-384 and protects nothing' '
+	./$H public "0023000b000300b20000""0006008000430010""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000b000300f20000""0006010000430010""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000b000300b20000""00100010""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000b000500320000""000600800043""0018000c""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000b000500320000""0010""0018000b""00040010$POINT48" | grep -qx "rc=-93" &&
+	./$H public "0023000b000500320000""0010""0018000c""00040010$POINT48" | grep -qx "rc=0"
+'
+
+test_expect_success 'an RSA-2048 key protects with AES-128-CFB and has no scheme' '
+	./$H public "0001000b000300b20020$POLICY32""00100010""080000000000$N2048" | grep -qx "rc=-93" &&
+	./$H public "0001000b000300b20020$POLICY32""0006010000430010""080000000000$N2048" | grep -qx "rc=-93" &&
+	./$H public "0001000b000300b20020$POLICY32""000600800043""0018000c""080000000000$N2048" | grep -qx "rc=-93" &&
+	./$H public "0001000b000300b20020$POLICY32""0006008000430010""080000010001$N2048" | grep -qx "rc=0" &&
+	./$H public "0001000b000300b20020$POLICY32""0006008000430010""080000000003$N2048" | grep -qx "rc=-93"
+'
+
+test_expect_success 'a policy has the size of the name algorithm, and a name algorithm is SHA-256 or SHA-384' '
+	./$H public "0023000c000300f20020$POLICY32""0006010000430010""00040010$POINT48" | grep -qx "rc=-22" &&
+	./$H public "0023000b000500320030$POLICY48""00100018000c""00040010$POINT48" | grep -qx "rc=-22" &&
+	./$H public "0023000d000300f20030$POLICY48""0006010000430010""00040010$POINT48" | grep -qx "rc=-22" &&
+	./$H public "0023000c000300f20000""0006010000430010""00040010$POINT48" | grep -qx "rc=0" &&
+	! ./$H ek-name "0023000d000300f20000" &&
+	! ./$H ek-name "0023"
+'
+
 test_expect_success 'a P-384 ECDSA signature yields r and s' '
 	r=$(py "print(\"55\"*48)") && s=$(py "print(\"66\"*48)") &&
 	out=$(./$H signature "0018000c0030$r""0030$s") &&

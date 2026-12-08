@@ -299,8 +299,8 @@ test_expect_success 'a non-endorsement public key cannot establish endorsement t
 	python3 - "$W/evidence.json" "$W/fake-ek.json" "$W/ecc-ek.json" <<"PY" &&
 import hashlib, json, os, struct, sys
 d = json.load(open(sys.argv[1]))
-pub = struct.pack(">HHIHHHHH", 0x0023, 0x000c, 0x00040072, 0, 0x0010,
-                  0x0010, 0x0004, 0x0010)
+pub = struct.pack(">HHIHHHHHHH", 0x0023, 0x000c, 0x00030072, 0, 0x0006,
+                  256, 0x0043, 0x0010, 0x0004, 0x0010)
 pub += struct.pack(">H", 48) + os.urandom(48) + struct.pack(">H", 48) + os.urandom(48)
 d["ek"] = {"type": "ecc-p384", "public": pub.hex(),
            "name": "000c" + hashlib.sha384(pub).hexdigest()}
