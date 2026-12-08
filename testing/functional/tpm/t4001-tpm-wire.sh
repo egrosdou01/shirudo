@@ -118,10 +118,10 @@ test_expect_success 'NV name = 000b || H(TPMS_NV_PUBLIC)' '
 
 test_expect_success 'a P-384 ECDSA public area parses and names itself' '
 	x=$(py "print(\"33\"*48)") && y=$(py "print(\"44\"*48)") &&
-	pub="0023000b00050032000000100018000b00040010""0030$x""0030$y" &&
+	pub="0023000b00050032000000100018000c00040010""0030$x""0030$y" &&
 	out=$(./$H ecc-public $pub) &&
 	echo "$out" | grep -qx "rc=0" &&
-	echo "$out" | grep -qx "attrs=0x00050032 scheme=0x0018 hash=0x000b curve=0x0004" &&
+	echo "$out" | grep -qx "attrs=0x00050032 scheme=0x0018 hash=0x000c curve=0x0004" &&
 	want=$(py "import hashlib; print(\"000b\" + hashlib.sha256(bytes.fromhex(\"$pub\")).hexdigest())") &&
 	[ "$(./$H object-name $pub)" = "$want" ]
 '
@@ -142,30 +142,40 @@ test_expect_success 'an attestation key of another curve or hash is refused' '
 	./$H ecc-public "0023000b00050032000000100018000b00030010""0020$x""0020$y" | grep -qx "rc=-93" &&
 	./$H ecc-public "0023000b00050032000000100018000b00050010""0020$x""0020$y" | grep -qx "rc=-93" &&
 	x=$(py "print(\"33\"*48)") && y=$(py "print(\"44\"*48)") &&
-	./$H ecc-public "0023000b00050032000000100018000c00040010""0030$x""0030$y" | grep -qx "rc=-93"
+	./$H ecc-public "0023000b00050032000000100018000b00040010""0030$x""0030$y" | grep -qx "rc=-93"
 '
 
 test_expect_success 'a P-384 ECDSA signature yields r and s' '
 	r=$(py "print(\"55\"*48)") && s=$(py "print(\"66\"*48)") &&
-	out=$(./$H signature "0018000b0030$r""0030$s") &&
+	out=$(./$H signature "0018000c0030$r""0030$s") &&
 	echo "$out" | grep -qx "rc=0" &&
 	[ "$(echo "$out" | sed -n 2p)" = "$r" ] &&
 	[ "$(echo "$out" | sed -n 3p)" = "$s" ] &&
-	./$H signature "0018000c0030$r""0030$s" | grep -qx "rc=-22" &&
+	./$H signature "0018000b0030$r""0030$s" | grep -qx "rc=-22" &&
 	r=$(py "print(\"55\"*32)") &&
+	./$H signature "0018000c0020$r""0020$r" | grep -qx "rc=-22" &&
 	./$H signature "0018000b0020$r""0020$r" | grep -qx "rc=-22"
 '
 
 test_expect_success 'a quote attestation parses: signer, nonce, selection, digest' '
-	name=$(py "print(\"000b\" + \"77\"*32)") && dg=$(py "print(\"88\"*32)") &&
-	blob="ff544347""8018""0022$name""00046e6f6e63""0000000000000100""00000002""00000003""01""0000000000000004""00000001000b03fffa00""0020$dg" &&
-	out=$(./$H attest $blob) &&
+	name=$(py "print(\"000b\" + \"77\"*32)") && dg=$(py "print(\"88\"*48)") &&
+	head="ff544347""8018""0022$name""00046e6f6e63""0000000000000100""00000002""00000003""01""0000000000000004""00000001000b03fffa00" &&
+	out=$(./$H attest "$head""0030$dg") &&
 	echo "$out" | grep -qx "rc=0" &&
 	echo "$out" | grep -qx "type=0x8018 reset=2 restart=3 safe=1" &&
 	echo "$out" | grep -qx "signer=$name" &&
 	echo "$out" | grep -qx "extra=6e6f6e63" &&
 	echo "$out" | grep -qx "mask=0x00faff" &&
 	echo "$out" | grep -qx "pcr_digest=$dg"
+'
+
+test_expect_success 'a quote carries a PCR digest of SHA-384, and of no other size' '
+	name=$(py "print(\"000b\" + \"77\"*32)") &&
+	head="ff544347""8018""0022$name""00046e6f6e63""0000000000000100""00000002""00000003""01""0000000000000004""00000001000b03fffa00" &&
+	for n in 0 20 32 47 49 64; do
+		dg=$(py "print(\"%04x\" % $n + \"88\"*$n)") &&
+		./$H attest "$head$dg" | grep -qx "rc=-22" || return 1
+	done
 '
 
 test_expect_success 'an NV certification parses: index name, offset, contents' '

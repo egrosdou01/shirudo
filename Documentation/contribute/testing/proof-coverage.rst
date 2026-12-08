@@ -827,26 +827,31 @@ Attestation, event logs, and TPM
    * - ``tpm-signature``
      - ``tpm_ecdsa_signature_parse()``
      - Every input
-     - Accepts exactly ECDSA over SHA-256 with 48-byte r and s, in 104
+     - Accepts exactly ECDSA over SHA-384 with 48-byte r and s, in 104
        bytes, and returns those bytes
    * - ``tpm-attest``
      - ``tpm_attest_parse()``
-     - Every input; takes about 27 minutes
+     - Every input whose type is not a quote's; takes about 25 minutes
      - Starts with ``TPM_GENERATED``; names fit 34 bytes; extra data of
-       at most 64 bytes inside the input; a quote spans the input with a
-       24-bit PCR mask; an NV certification ends with its data, at most
-       2048 bytes; every field the bytes at its place: the type, the
-       signer's and the index's names, the clock, the counts, the
-       firmware, the PCRs a quote selects, the digest it signs and the
+       at most 64 bytes inside the input; what is accepted is an NV
+       certification that ends with its data, at most 2048 bytes; every
+       field the bytes at its place: the type, the signer's and the
+       index's names, the clock, the counts, the firmware and the
        offset certified
+   * - ``tpm-attest-quote``
+     - As ``tpm-attest``
+     - Every input whose type is a quote's; takes about 23 minutes
+     - As ``tpm-attest`` up to the firmware; what is accepted is a quote
+       that spans the input with a 24-bit PCR mask; the PCRs it selects
+       and the SHA-384 digest it signs are the bytes at their place
    * - ``tpm-signer``
      - ``tpm_attest_signer()``, ``tpm_attest_verify()``
      - Every signer of up to 34 bytes and key name; attestations of up
-       to 16 bytes and signatures of up to 104; SHA-256 recording its
-       input and ECDSA as any verdict
+       to 16 bytes and signatures of up to 104; SHA-256 and SHA-384
+       recording their input and ECDSA as any verdict
      - The signer is the key exactly when it is ``0x000b`` and the
        SHA-256 of the endorsement hierarchy's handle and the key's name;
-       a signature passes only on the digest of the whole attestation,
+       a signature passes only on the SHA-384 of the whole attestation,
        an unparseable one is ``-EBADMSG`` and checks nothing, a rejection
        ``-EKEYREJECTED``
    * - ``tpm-public``
@@ -854,7 +859,8 @@ Attestation, event logs, and TPM
      - Every input
      - Accepts only the key shapes shirudo uses, P-384 or RSA-2048 with
        a 256-byte modulus, named with SHA-256 or SHA-384, each spanning
-       exactly the input; an attestation key is named with SHA-256
+       exactly the input; an attestation key signs with SHA-384 and is
+       named with SHA-256
    * - ``tpm-digest``
      - The policy, name and cpHash digests of :src:`util/tpm_wire.c`,
        the register's policy, ``tpm_writer_auth_hash()``

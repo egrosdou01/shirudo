@@ -145,7 +145,7 @@ extern const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN];
  * A TPMT_PUBLIC of the shapes shirudo makes or checks: a P-384 or
  * RSA-2048 key named with SHA-256 or SHA-384, its policy absent or a
  * digest of the name algorithm, its symmetric protector absent,
- * AES-128-CFB or AES-256-CFB, its scheme absent or ECDSA with SHA-256.
+ * AES-128-CFB or AES-256-CFB, its scheme absent or ECDSA with SHA-384.
  */
 struct tpm_public {
 	__u16		type;
@@ -178,7 +178,7 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 int tpm_public_marshal(const struct tpm_public *pub,
 		       __u8 *out, size_t cap, size_t *len) __must_check;
 
-/* An attestation key: ECDSA with SHA-256 on P-384. */
+/* An attestation key: ECDSA with SHA-384 on P-384. */
 struct tpm_ecc_public {
 	__u32		attrs;
 	__u16		scheme;
@@ -231,7 +231,7 @@ int tpm_credential_protect_sha384(const __u8 seed[TPM_SHA384_LEN],
 				  __u8 out[TPM_ID_OBJECT_SHA384_LEN])
 	__must_check;
 
-/* A TPMT_SIGNATURE of ECDSA over SHA-256 on P-384. */
+/* A TPMT_SIGNATURE of ECDSA over SHA-384 on P-384. */
 #define TPM_ECDSA_SIGNATURE_LEN	(2u + 2 + 2 + TPM_P384_BYTES + 2 + TPM_P384_BYTES)
 int tpm_ecdsa_signature_parse(const __u8 *buf, size_t len,
 			      __u8 r[TPM_P384_BYTES],
@@ -250,7 +250,7 @@ struct tpm_attest {
 	__u64		firmware_version;
 	/* TPM_ST_ATTEST_QUOTE */
 	__u32		pcr_mask;
-	__u8		pcr_digest[TPM_DIGEST_LEN];
+	__u8		pcr_digest[TPM_SHA384_LEN];
 	/* TPM_ST_ATTEST_NV */
 	__u8		index_name[TPM_NAME_LEN];
 	size_t		index_name_len;
@@ -261,8 +261,10 @@ struct tpm_attest {
 
 /*
  * Parse a TPMS_ATTEST produced by TPM2_Quote or TPM2_NV_Certify. Only a
- * single SHA-256 PCR bank is accepted in a quote. Pointers into the
- * input stay valid as long as buf does.
+ * single SHA-256 PCR bank is accepted in a quote. The TPM hashes the
+ * selected PCRs with the hash of the key that signs, so the PCR digest
+ * is one of SHA-384. Pointers into the input stay valid as long as buf
+ * does.
  */
 int tpm_attest_parse(const __u8 *buf, size_t len,
 		     struct tpm_attest *out) __must_check;
@@ -272,7 +274,7 @@ int tpm_attest_parse(const __u8 *buf, size_t len,
  * place so that neither gains a check the other lacks. tpm_attest_signer()
  * sets *is when the TPM named the key of ak_name, an endorsement primary,
  * as the signer. tpm_attest_verify() is 0 when the ECDSA signature over
- * SHA-256 of attest verifies with the point x, y, -EKEYREJECTED when it
+ * SHA-384 of attest verifies with the point x, y, -EKEYREJECTED when it
  * does not, a point off the curve included, and -EBADMSG when sig does
  * not parse.
  */

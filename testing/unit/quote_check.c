@@ -80,7 +80,7 @@ static void software_ak_point(__u8 x[TPM_P384_BYTES], __u8 y[TPM_P384_BYTES])
 	BN_free(by);
 }
 
-static void software_ak_sign(const __u8 digest[CRYPTO_SHA256_LEN],
+static void software_ak_sign(const __u8 digest[CRYPTO_SHA384_LEN],
 			     __u8 r[TPM_P384_BYTES], __u8 s[TPM_P384_BYTES])
 {
 	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(software_ak(), NULL);
@@ -92,7 +92,7 @@ static void software_ak_sign(const __u8 digest[CRYPTO_SHA256_LEN],
 	ASSERT_TRUE(ctx);
 	ASSERT_TRUE(EVP_PKEY_sign_init(ctx) == 1);
 	ASSERT_TRUE(EVP_PKEY_sign(ctx, der, &der_len, digest,
-				  CRYPTO_SHA256_LEN) == 1);
+				  CRYPTO_SHA384_LEN) == 1);
 	p = der;
 	sig = d2i_ECDSA_SIG(NULL, &p, (long)der_len);
 	ASSERT_TRUE(sig);
@@ -113,7 +113,7 @@ static void quote_init(struct quote *q)
 	q->ak.attrs = TPM_AK_ATTRS;
 	q->ak.sym_alg = TPM_ALG_NULL;
 	q->ak.scheme = TPM_ALG_ECDSA;
-	q->ak.scheme_hash = TPM_ALG_SHA256;
+	q->ak.scheme_hash = TPM_ALG_SHA384;
 	q->ak.curve = TPM_ECC_NIST_P384;
 	software_ak_point(q->ak.x, q->ak.y);
 	q->extra_len = CRYPTO_SHA256_LEN;
@@ -131,6 +131,7 @@ static size_t put_be64_at(__u8 *p, __u64 v)
 
 static void quote_marshal_attest(struct quote *q, const __u8 *signer)
 {
+	static const __u8 pcr_digest[TPM_SHA384_LEN] = { 0x38, 0xb0, 0x60 };
 	static const __u8 digest[TPM_DIGEST_LEN] = { 0xe3, 0xb0, 0xc4 };
 	__u8 *p = q->attest;
 
@@ -161,13 +162,13 @@ static void quote_marshal_attest(struct quote *q, const __u8 *signer)
 	*p++ = (__u8)q->pcr_mask;
 	*p++ = (__u8)(q->pcr_mask >> 8);
 	*p++ = (__u8)(q->pcr_mask >> 16);
-	p += tpm_put2b(p, digest, sizeof(digest));
+	p += tpm_put2b(p, pcr_digest, sizeof(pcr_digest));
 	q->attest_len = (size_t)(p - q->attest);
 }
 
 static void quote_sign(struct quote *q)
 {
-	__u8 digest[CRYPTO_SHA256_LEN], qualified[TPM_NAME_LEN];
+	__u8 digest[CRYPTO_SHA384_LEN], qualified[TPM_NAME_LEN];
 	__u8 r[TPM_P384_BYTES], s[TPM_P384_BYTES], *p = q->sig;
 
 	ASSERT_EQ(tpm_public_marshal(&q->ak, q->ak_public,
@@ -179,10 +180,10 @@ static void quote_sign(struct quote *q)
 				     qualified), 0);
 	quote_marshal_attest(q, q->signer_is_plain_name ? q->ak_name :
 							  qualified);
-	ASSERT_EQ(sha256_buffer(q->attest, q->attest_len, digest), 0);
+	ASSERT_EQ(sha384_buffer(q->attest, q->attest_len, digest), 0);
 	software_ak_sign(digest, r, s);
 	put_be16(p, TPM_ALG_ECDSA);
-	put_be16(p + 2, TPM_ALG_SHA256);
+	put_be16(p + 2, TPM_ALG_SHA384);
 	p += 4;
 	p += tpm_put2b(p, r, TPM_P384_BYTES);
 	tpm_put2b(p, s, TPM_P384_BYTES);
@@ -408,6 +409,12 @@ static void key_that_is_not_p384_ecdsa_is_malformed(void)
 
 	quote_init(&q);
 	q.ak.scheme = TPM_ALG_NULL;
+	quote_sign(&q);
+	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
+
+	/* The same key signing with SHA-256. */
+	quote_init(&q);
+	q.ak.scheme_hash = TPM_ALG_SHA256;
 	quote_sign(&q);
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 

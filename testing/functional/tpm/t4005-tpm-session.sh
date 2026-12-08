@@ -9,11 +9,11 @@ cd "$(dirname "$0")/../.."
 WORK=$(mktemp -d) || exit 1
 cleanup() {
 	for mode in unsalted-control nv-extend nv-replay pcr-extend nv-read \
-		    pcr-read clock policy-digest identity evidence; do
+		    pcr-read clock policy-digest identity evidence keys; do
 		rm -f "$WORK/$mode/permanent" "$WORK/$mode/volatile" "$WORK/$mode/NVChip"
 		rmdir "$WORK/$mode"
 	done
-	rm -f "$WORK/eventlog"
+	rm -f "$WORK/eventlog" "$WORK/keys.log"
 	rmdir "$WORK"
 }
 trap cleanup EXIT
@@ -31,6 +31,13 @@ test_expect_success 'attest fails on an eventlog it cannot read to the end' '
 	SHIRUDO_EVENTLOG_PATH="$WORK/eventlog" \
 	SHIRUDO_EVENTLOG_PENDING_PATH="$WORK/eventlog.pending" \
 		./helper/test-tpm-session evidence
+'
+
+test_expect_success 'the attestation key is on P-384 and signs with SHA-384, and attest verify takes its evidence' '
+	SHIRUDO_TPM_TCTI="cmd:exec $(pwd)/helper/tpmsim-cmd $WORK/keys" \
+	SHIRUDO_EVENTLOG_PATH="$WORK/keys.log" \
+	SHIRUDO_EVENTLOG_PENDING_PATH="$WORK/keys.log.pending" \
+		./helper/test-tpm-session keys
 '
 
 test_done

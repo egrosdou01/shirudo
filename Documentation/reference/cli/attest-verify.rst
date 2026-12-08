@@ -45,8 +45,9 @@ checks:
 - the request nonce in the opening certifications, the opening signatures
   bound into the PCR quote, and the quote signature bound into each closing
   certification
-- the attestation key: restricted, fixed to its TPM, its name matching its
-  public area and, with ``--ak-name``, the pinned name
+- the attestation key: an ECDSA key on NIST P-384 that signs with
+  SHA-384, restricted, fixed to its TPM, its name matching its public
+  area and, with ``--ak-name``, the pinned name
 - the endorsement key: its name and the TCG template of its type, and
   with ``--ek-name`` the pinned name. With ``--expect-credential``,
   the credential the target recovered

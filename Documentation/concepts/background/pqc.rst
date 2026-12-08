@@ -206,7 +206,7 @@ group. On a target the list comes from the runtime image's
 What stays classical
 --------------------
 
-- The TPM keys. The attestation key is ECDSA P-384 with SHA-256, the
+- The TPM keys. The attestation key is ECDSA P-384 with SHA-384, the
   endorsement key shirudo accepts is P-384 or RSA-2048, credential
   activation uses ECDH on P-384 with AES-256-CFB and HMAC-SHA-384 or
   RSA-OAEP with AES-128-CFB and HMAC-SHA256, and the NV writer

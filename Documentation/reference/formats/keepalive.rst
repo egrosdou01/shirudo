@@ -68,7 +68,7 @@ with no blanks, each in standard base64 with padding:
        keepalives of one node.
    * - ``sig``
      - The marshalled ``TPMT_SIGNATURE`` over ``attest``: ECDSA with
-       SHA-256.
+       SHA-384.
    * - ``ak``
      - The marshalled ``TPMT_PUBLIC`` of the attestation key, without
        the ``TPM2B`` size: the fixed-template P-384 ECDSA primary under

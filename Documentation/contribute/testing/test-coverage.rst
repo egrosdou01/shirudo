@@ -425,15 +425,19 @@ signed config image.
        Salted sessions reject it and leave the real measured value unchanged.
        ``attest`` carries this boot's records, none without a log, and
        fails on a log with a line it cannot read rather than carry the
-       records before it
+       records before it. The attestation key is on P-384 and signs
+       with SHA-384, its quote carries the SHA-384 of the PCR it
+       selects, and ``attest verify`` passes the key and signature
+       checks of the evidence ``attest`` collects from the simulator
    * - ``t4006-keepalive-quotes``
      - The quotes of :src:`testing/fixtures/keepalive/quotes.tsv`: each
        row's ``body_sha256`` is SHA-256 of its body file, and fails on
        a body altered by one byte; every row verifies under
        ``shirudo-quote-check`` without a TPM, node A's rows under one
-       key and node B's under another; a quote over an altered body is
-       ``body_mismatch``; with the libtpms simulator built, the capture
-       script rebuilds a file that verifies
+       key and node B's under another, each on P-384 with SHA-384; a
+       quote over an altered body is ``body_mismatch``; with the
+       libtpms simulator built, the capture script rebuilds a file that
+       verifies, with such keys
    * - ``t4007-status-eventlog``
      - ``status --include-eventlog`` lists the eventlog line by line: a
        NUL in the log hides no record behind it and its line reads as

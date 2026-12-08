@@ -228,7 +228,7 @@ static void an_issuer_self_signed_with_sha1_is_trusted(void)
 }
 
 /* An ECDSA signature by key over digest, as r and s of 48 bytes. */
-static void p384_sign(EVP_PKEY *key, const __u8 digest[CRYPTO_SHA256_LEN],
+static void p384_sign(EVP_PKEY *key, const __u8 digest[CRYPTO_SHA384_LEN],
 		      __u8 r[CRYPTO_P384_LEN], __u8 s[CRYPTO_P384_LEN])
 {
 	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(key, NULL);
@@ -240,7 +240,7 @@ static void p384_sign(EVP_PKEY *key, const __u8 digest[CRYPTO_SHA256_LEN],
 	ASSERT_TRUE(ctx);
 	ASSERT_TRUE(EVP_PKEY_sign_init(ctx) == 1);
 	ASSERT_TRUE(EVP_PKEY_sign(ctx, der, &der_len, digest,
-				  CRYPTO_SHA256_LEN) == 1);
+				  CRYPTO_SHA384_LEN) == 1);
 	p = der;
 	sig = d2i_ECDSA_SIG(NULL, &p, (long)der_len);
 	ASSERT_TRUE(sig);
@@ -271,7 +271,7 @@ static void ecdsa_p384_verifies_its_digest_under_its_key_alone(void)
 	__u8 x[CRYPTO_P384_LEN], y[CRYPTO_P384_LEN];
 	__u8 ox[CRYPTO_P384_LEN], oy[CRYPTO_P384_LEN];
 	__u8 r[CRYPTO_P384_LEN], s[CRYPTO_P384_LEN];
-	__u8 digest[CRYPTO_SHA256_LEN];
+	__u8 digest[CRYPTO_SHA384_LEN];
 
 	ASSERT_TRUE(key && other);
 	p384_point(key, x, y);
@@ -281,9 +281,9 @@ static void ecdsa_p384_verifies_its_digest_under_its_key_alone(void)
 
 	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), 0);
 	EXPECT_EQ(ecdsa_p384_verify(ox, oy, digest, r, s), -EKEYREJECTED);
-	digest[31] ^= 1;
+	digest[CRYPTO_SHA384_LEN - 1] ^= 1;
 	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EKEYREJECTED);
-	digest[31] ^= 1;
+	digest[CRYPTO_SHA384_LEN - 1] ^= 1;
 	r[0] ^= 1;
 	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EKEYREJECTED);
 	r[0] ^= 1;
@@ -291,6 +291,49 @@ static void ecdsa_p384_verifies_its_digest_under_its_key_alone(void)
 	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EINVAL);
 	EVP_PKEY_free(other);
 	EVP_PKEY_free(key);
+}
+
+/* The signature of RFC 6979, A.2.6, with SHA-384 over "sample". */
+static void ecdsa_p384_verifies_the_signature_of_rfc_6979(void)
+{
+	static const __u8 x[CRYPTO_P384_LEN] = {
+		0xec, 0x3a, 0x4e, 0x41, 0x5b, 0x4e, 0x19, 0xa4,
+		0x56, 0x86, 0x18, 0x02, 0x9f, 0x42, 0x7f, 0xa5,
+		0xda, 0x9a, 0x8b, 0xc4, 0xae, 0x92, 0xe0, 0x2e,
+		0x06, 0xaa, 0xe5, 0x28, 0x6b, 0x30, 0x0c, 0x64,
+		0xde, 0xf8, 0xf0, 0xea, 0x90, 0x55, 0x86, 0x60,
+		0x64, 0xa2, 0x54, 0x51, 0x54, 0x80, 0xbc, 0x13,
+	};
+	static const __u8 y[CRYPTO_P384_LEN] = {
+		0x80, 0x15, 0xd9, 0xb7, 0x2d, 0x7d, 0x57, 0x24,
+		0x4e, 0xa8, 0xef, 0x9a, 0xc0, 0xc6, 0x21, 0x89,
+		0x67, 0x08, 0xa5, 0x93, 0x67, 0xf9, 0xdf, 0xb9,
+		0xf5, 0x4c, 0xa8, 0x4b, 0x3f, 0x1c, 0x9d, 0xb1,
+		0x28, 0x8b, 0x23, 0x1c, 0x3a, 0xe0, 0xd4, 0xfe,
+		0x73, 0x44, 0xfd, 0x25, 0x33, 0x26, 0x47, 0x20,
+	};
+	static const __u8 r[CRYPTO_P384_LEN] = {
+		0x94, 0xed, 0xbb, 0x92, 0xa5, 0xec, 0xb8, 0xaa,
+		0xd4, 0x73, 0x6e, 0x56, 0xc6, 0x91, 0x91, 0x6b,
+		0x3f, 0x88, 0x14, 0x06, 0x66, 0xce, 0x9f, 0xa7,
+		0x3d, 0x64, 0xc4, 0xea, 0x95, 0xad, 0x13, 0x3c,
+		0x81, 0xa6, 0x48, 0x15, 0x2e, 0x44, 0xac, 0xf9,
+		0x6e, 0x36, 0xdd, 0x1e, 0x80, 0xfa, 0xbe, 0x46,
+	};
+	static const __u8 s[CRYPTO_P384_LEN] = {
+		0x99, 0xef, 0x4a, 0xeb, 0x15, 0xf1, 0x78, 0xce,
+		0xa1, 0xfe, 0x40, 0xdb, 0x26, 0x03, 0x13, 0x8f,
+		0x13, 0x0e, 0x74, 0x0a, 0x19, 0x62, 0x45, 0x26,
+		0x20, 0x3b, 0x63, 0x51, 0xd0, 0xa3, 0xa9, 0x4f,
+		0xa3, 0x29, 0xc1, 0x45, 0x78, 0x6e, 0x67, 0x9e,
+		0x7b, 0x82, 0xc7, 0x1a, 0x38, 0x62, 0x8a, 0xc8,
+	};
+	__u8 digest[CRYPTO_SHA384_LEN];
+
+	ASSERT_EQ(sha384_buffer("sample", 6, digest), 0);
+	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), 0);
+	digest[0] ^= 0x01;
+	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EKEYREJECTED);
 }
 
 static void sha384_matches_fips_180_vector(void)
@@ -419,6 +462,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(only_an_mldsa87_certificate_is_one),
 	UNIT_CASE(a_signature_verifies_under_mldsa87_alone),
 	UNIT_CASE(ecdsa_p384_verifies_its_digest_under_its_key_alone),
+	UNIT_CASE(ecdsa_p384_verifies_the_signature_of_rfc_6979),
 	UNIT_CASE(sha384_matches_fips_180_vector),
 	UNIT_CASE(hmac_sha384_matches_rfc_4231),
 	UNIT_CASE(aes256_cfb_encrypts_with_a_zero_iv),

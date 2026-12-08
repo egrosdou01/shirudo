@@ -174,7 +174,7 @@ that value and carries a valid signature by a restricted key came from
 the TPM that holds the key.
 
 shirudo's :term:`attestation key` (AK) is an ECC NIST P-384 primary key in the
-endorsement hierarchy that signs with ECDSA and SHA-256. Its attributes
+endorsement hierarchy that signs with ECDSA and SHA-384. Its attributes
 are ``fixedTPM``, ``fixedParent``, ``sensitiveDataOrigin``,
 ``userWithAuth``, ``restricted`` and ``sign``, and it has no
 authorization value and no policy. ``shirudo attest`` creates the AK

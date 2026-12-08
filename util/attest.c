@@ -120,42 +120,39 @@ static void emit_hex(struct json_emit *e, const char *key,
 	json_kv_string(e, key, hex);
 }
 
-/* The PCR digest a quote of the PCRs in mask carries for these values. */
+/*
+ * The PCR digest a quote of the PCRs in mask carries for these values.
+ * The TPM hashes them with the hash of the key that signs, SHA-384.
+ */
 static int pcr_values_digest(__u32 mask, const __u8 values[24][32],
-			     __u8 digest[32])
+			     __u8 digest[TPM_SHA384_LEN])
 {
-	struct sha256_ctx ctx;
+	__u8 selected[24 * 32];
+	size_t len = 0;
 	__u32 i;
-	int ret;
 
-	ret = sha256_init(&ctx);
-	if (ret)
-		return ret;
 	for (i = 0; i < 24; i++) {
 		if (!(mask & (1u << i)))
 			continue;
-		ret = sha256_update(&ctx, values[i], 32);
-		if (ret) {
-			sha256_free(&ctx);
-			return ret;
-		}
+		memcpy(selected + len, values[i], 32);
+		len += 32;
 	}
-	return sha256_final(&ctx, digest);
+	return sha384_buffer(selected, len, digest);
 }
 
 /* A quote is accepted only when it covers the PCR values read beside it. */
 static bool quote_covers(const struct tpm_attestation *quote,
 			 __u32 mask, __u8 values[24][32])
 {
+	__u8 digest[TPM_SHA384_LEN];
 	struct tpm_attest a;
-	__u8 digest[32];
 
 	if (tpm_attest_parse(quote->attest, quote->attest_len, &a) ||
 	    a.type != TPM_ST_ATTEST_QUOTE || a.pcr_mask != mask)
 		return false;
 	if (pcr_values_digest(mask, values, digest))
 		return false;
-	return !memneq_explicit(digest, a.pcr_digest, 32);
+	return !memneq_explicit(digest, a.pcr_digest, sizeof(digest));
 }
 
 /*
@@ -1257,7 +1254,7 @@ static int verify_quote(struct verify *v)
 		return ret;
 	v->qrc = ret;
 	if (ret == 0) {
-		__u8 digest[32] = {};
+		__u8 digest[TPM_SHA384_LEN] = {};
 		bool complete =
 			quote->type == TPM_ST_ATTEST_QUOTE &&
 			p->pcr_mask == (__s64)quote->pcr_mask &&
@@ -1268,7 +1265,8 @@ static int verify_quote(struct verify *v)
 		    "quote: covers the PCRs the document lists");
 		vouched = complete &&
 			  !pcr_values_digest(quote->pcr_mask, p->pcrs, digest) &&
-			  !memneq_explicit(digest, quote->pcr_digest, 32);
+			  !memneq_explicit(digest, quote->pcr_digest,
+					   sizeof(digest));
 		say(rep, vouched,
 		    "quote: PCR digest matches the listed values");
 		if (!vouched)

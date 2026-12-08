@@ -190,7 +190,7 @@ static EVP_PKEY *ec_public_key(const char *group, const __u8 *x,
 
 int ecdsa_p384_verify(const __u8 x[CRYPTO_P384_LEN],
 		      const __u8 y[CRYPTO_P384_LEN],
-		      const __u8 digest[CRYPTO_SHA256_LEN],
+		      const __u8 digest[CRYPTO_SHA384_LEN],
 		      const __u8 r[CRYPTO_P384_LEN],
 		      const __u8 s[CRYPTO_P384_LEN])
 {
@@ -218,10 +218,10 @@ int ecdsa_p384_verify(const __u8 x[CRYPTO_P384_LEN],
 		goto out;
 	vctx = EVP_PKEY_CTX_new_from_pkey(NULL, pkey, NULL);
 	if (!vctx || EVP_PKEY_verify_init(vctx) <= 0 ||
-	    EVP_PKEY_CTX_set_signature_md(vctx, EVP_sha256()) <= 0)
+	    EVP_PKEY_CTX_set_signature_md(vctx, EVP_sha384()) <= 0)
 		goto out;
 	ret = EVP_PKEY_verify(vctx, der, (size_t)der_len, digest,
-			      CRYPTO_SHA256_LEN) == 1 ? 0 : -EKEYREJECTED;
+			      CRYPTO_SHA384_LEN) == 1 ? 0 : -EKEYREJECTED;
 out:
 	OPENSSL_free(der);
 	ECDSA_SIG_free(sig);

@@ -410,7 +410,7 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	if (!sym_valid(out) ||
 	    (out->scheme != TPM_ALG_NULL &&
 	     (out->scheme != TPM_ALG_ECDSA ||
-	      out->scheme_hash != TPM_ALG_SHA256)) ||
+	      out->scheme_hash != TPM_ALG_SHA384)) ||
 	    (out->type == TPM_ALG_RSA &&
 	     (out->rsa_bits != 2048 || out->n_len != 256 ||
 	      (out->rsa_exponent && out->rsa_exponent != 65537))))
@@ -683,7 +683,7 @@ int tpm_ecdsa_signature_parse(const __u8 *buf, size_t len,
 	__u16 alg, hash;
 
 	if (get16(&r, &alg) || alg != TPM_ALG_ECDSA ||
-	    get16(&r, &hash) || hash != TPM_ALG_SHA256 ||
+	    get16(&r, &hash) || hash != TPM_ALG_SHA384 ||
 	    get2b_fixed(&r, r_out, TPM_P384_BYTES) ||
 	    get2b_fixed(&r, s_out, TPM_P384_BYTES) || r.left != 0)
 		return -EINVAL;
@@ -733,7 +733,8 @@ int tpm_attest_parse(const __u8 *buf, size_t len,
 				((__u32)r.p[2] << 16);
 		r.p += n;
 		r.left -= n;
-		if (get2b_fixed(&r, out->pcr_digest, 32) || r.left != 0)
+		if (get2b_fixed(&r, out->pcr_digest, TPM_SHA384_LEN) ||
+		    r.left != 0)
 			return -EINVAL;
 		return 0;
 	}
@@ -767,12 +768,12 @@ int tpm_attest_verify(const __u8 *attest, size_t len,
 		      const __u8 x[TPM_P384_BYTES],
 		      const __u8 y[TPM_P384_BYTES])
 {
-	__u8 digest[CRYPTO_SHA256_LEN], r[TPM_P384_BYTES], s[TPM_P384_BYTES];
+	__u8 digest[CRYPTO_SHA384_LEN], r[TPM_P384_BYTES], s[TPM_P384_BYTES];
 	int ret;
 
 	if (tpm_ecdsa_signature_parse(sig, sig_len, r, s))
 		return -EBADMSG;
-	ret = sha256_buffer(attest, len, digest);
+	ret = sha384_buffer(attest, len, digest);
 	if (!ret)
 		ret = ecdsa_p384_verify(x, y, digest, r, s);
 	return ret == -EINVAL ? -EKEYREJECTED : ret;

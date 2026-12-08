@@ -317,7 +317,7 @@ int main(int argc, char **argv)
 		if (at.type == TPM_ST_ATTEST_QUOTE) {
 			printf("mask=0x%06x\n", at.pcr_mask);
 			printf("pcr_digest=");
-			puthex(at.pcr_digest, 32);
+			puthex(at.pcr_digest, sizeof(at.pcr_digest));
 		} else {
 			printf("index_name=");
 			puthex(at.index_name, at.index_name_len);

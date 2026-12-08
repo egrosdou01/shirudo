@@ -32,7 +32,7 @@ static bool shape(const struct tpm_public *p)
 		 p->sym_mode == TPM_ALG_CFB)) &&
 	       (p->scheme == TPM_ALG_NULL ||
 		(p->scheme == TPM_ALG_ECDSA &&
-		 p->scheme_hash == TPM_ALG_SHA256)) &&
+		 p->scheme_hash == TPM_ALG_SHA384)) &&
 	       ((p->type == TPM_ALG_ECC && p->curve == TPM_ECC_NIST_P384) ||
 		(p->type == TPM_ALG_RSA && p->rsa_bits == 2048 &&
 		 p->n_len == 256 &&
@@ -65,7 +65,7 @@ void harness(void)
 	if (!tpm_ecc_public_parse(buf, len, &ecc))
 		__CPROVER_assert(ecc.curve == TPM_ECC_NIST_P384 &&
 				 ecc.scheme == TPM_ALG_ECDSA &&
-				 ecc.hash == TPM_ALG_SHA256 &&
+				 ecc.hash == TPM_ALG_SHA384 &&
 				 get_be16(buf + 2) == TPM_ALG_SHA256,
-				 "a P-384 ECDSA key over SHA-256, named with it");
+				 "a P-384 ECDSA key over SHA-384, named with SHA-256");
 }

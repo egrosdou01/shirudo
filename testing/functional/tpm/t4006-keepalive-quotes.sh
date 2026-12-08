@@ -4,8 +4,9 @@
 #
 # t4006 -- the quotes of testing/fixtures/keepalive/quotes.tsv: each row
 # covers its body file as it is now, verifies under shirudo-quote-check
-# without a TPM, node A and node B each sign with a key of their own, and
-# the capture script rebuilds a file that verifies as well.
+# without a TPM, node A and node B each sign with a key of their own, on
+# P-384 with SHA-384, and the capture script rebuilds a file that
+# verifies and holds the same.
 
 cd "$(dirname "$0")/../.."
 . ./test-lib.sh
@@ -41,6 +42,20 @@ check_quotes() {
 	[ "$(sort -u "$2.names" | wc -l)" -eq 2 ]
 }
 
+# Fails unless the key of every row of quotes file $1 is on P-384 and
+# signs with SHA-384, as test-tpm-wire names them, with a signature of
+# that curve's size.
+keys_on_p384() {
+	for row in 1 2 3 4; do
+		sed -n "${row}p" "$1" | cut -f4 | base64 -d | od -An -v -tx1 |
+			tr -d " \n" >"$W/ak.hex" &&
+		helper/test-tpm-wire ecc-public "$(cat "$W/ak.hex")" |
+			grep -q " hash=0x000c curve=0x0004\$" &&
+		[ "$(sed -n "${row}p" "$1" | cut -f3 | base64 -d | wc -c)" -eq 104 ] ||
+			return 1
+	done
+}
+
 test_expect_success 'every row covers its body file as it is now' '
 	rows_match_bodies "$QUOTES" "$FIXTURES"
 '
@@ -58,6 +73,10 @@ test_expect_success 'every row verifies, with one key per node' '
 	check_quotes "$QUOTES" "$W/checked"
 '
 
+test_expect_success 'every key is on P-384 and signs with SHA-384' '
+	keys_on_p384 "$QUOTES"
+'
+
 test_expect_success 'a body altered by one byte does not match its quote' '
 	sha=$(sed "s/\"verdict\":\"ok\"/\"verdict\":\"oK\"/" \
 		"$FIXTURES/node-a-1.0.0.json" | sha256sum | cut -d" " -f1) &&
@@ -72,7 +91,8 @@ if [ -x helper/tpmsim-cmd ] && [ -x helper/test-keepalive-quote ]; then
 	test_expect_success 'the capture script rebuilds quotes that verify' '
 		helper/capture-keepalive-quotes.sh "$W/recaptured.tsv" &&
 		rows_match_bodies "$W/recaptured.tsv" "$FIXTURES" &&
-		check_quotes "$W/recaptured.tsv" "$W/rechecked"
+		check_quotes "$W/recaptured.tsv" "$W/rechecked" &&
+		keys_on_p384 "$W/recaptured.tsv"
 	'
 fi
 

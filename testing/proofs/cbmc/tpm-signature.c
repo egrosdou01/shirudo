@@ -4,7 +4,7 @@
  *
  * tpm_ecdsa_signature_parse() of util/tpm_wire.c, on the signatures of
  * evidence, for inputs of every size: it reads nothing past its input and
- * accepts exactly a TPMT_SIGNATURE of ECDSA over SHA-256 with 48-byte r and
+ * accepts exactly a TPMT_SIGNATURE of ECDSA over SHA-384 with 48-byte r and
  * s, which it returns as they stand.
  */
 
@@ -28,11 +28,11 @@ void harness(void)
 		return;
 	}
 	well_formed = get_be16(buf) == TPM_ALG_ECDSA &&
-		      get_be16(buf + 2) == TPM_ALG_SHA256 &&
+		      get_be16(buf + 2) == TPM_ALG_SHA384 &&
 		      get_be16(buf + 4) == TPM_P384_BYTES &&
 		      get_be16(buf + 6 + TPM_P384_BYTES) == TPM_P384_BYTES;
 	__CPROVER_assert(!ret == well_formed,
-			 "accepts exactly ECDSA, SHA-256, 48-byte r and s");
+			 "accepts exactly ECDSA, SHA-384, 48-byte r and s");
 	/* Any one byte stands for all of them, far cheaper than a loop. */
 	__CPROVER_assume(i < TPM_P384_BYTES);
 	if (!ret)

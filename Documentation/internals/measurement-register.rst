@@ -446,11 +446,17 @@ activation that enrollment adds.
    uses to reach the target.
 
 The attestation key is a primary under the endorsement hierarchy with a
-fixed template: ECC NIST P-384, ECDSA with SHA-256, ``restricted`` and
+fixed template: ECC NIST P-384, ECDSA with SHA-384, ``restricted`` and
 ``sign``, no authorization value and no policy. A primary with a fixed
 template is derived from the endorsement seed, so the same TPM always
 yields the same key and the same name. ``restricted`` means the key signs
 only structures the TPM itself produced.
+
+The TPM hashes what the key signs with the hash of its scheme, and the
+PCR values a quote selects as well. A quote therefore carries the
+SHA-384 of those values, 48 bytes, although the values come from the
+SHA-256 bank, and a signature is 104 bytes. ``attest verify`` refuses a
+quote with a PCR digest of another size.
 
 The evidence document carries:
 

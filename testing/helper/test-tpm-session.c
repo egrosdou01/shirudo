@@ -269,6 +269,91 @@ out:
 	return ret;
 }
 
+/*
+ * The attestation key is on P-384 and signs with SHA-384, and the TPM
+ * gives the same key each time. A quote by it is what the verifier
+ * takes: a signature over SHA-384 and the SHA-384 of the PCR it selects.
+ */
+static int attestation_key_case(struct tpm *t)
+{
+	__u8 value[32], digest[CRYPTO_SHA384_LEN], nonce[32] = { 5 };
+	struct tpm_key ak = {}, again = {};
+	struct tpm_attestation quote;
+	struct tpm_ecc_public pub;
+	struct tpm_attest parsed;
+	bool signer = false;
+	int ret = 1;
+
+	CHECK(!tpm_ak_create(t, &ak));
+	CHECK(!tpm_ecc_public_parse(ak.public, ak.public_len, &pub));
+	CHECK(pub.curve == TPM_ECC_NIST_P384 && pub.hash == TPM_ALG_SHA384);
+	CHECK(!tpm_quote(t, &ak, nonce, sizeof(nonce), 1u << CHAIN_PCR,
+			 &quote));
+	CHECK(quote.signature_len == TPM_ECDSA_SIGNATURE_LEN);
+	CHECK(get_be16(quote.signature + 2) == TPM_ALG_SHA384);
+	CHECK(!tpm_attest_verify(quote.attest, quote.attest_len,
+				 quote.signature, quote.signature_len,
+				 pub.x, pub.y));
+	CHECK(!tpm_attest_parse(quote.attest, quote.attest_len, &parsed));
+	CHECK(!tpm_attest_signer(&parsed, ak.name, &signer) && signer);
+	CHECK(!tpm_pcr_read(t, CHAIN_PCR, value));
+	CHECK(!sha384_buffer(value, sizeof(value), digest));
+	CHECK(!memcmp(parsed.pcr_digest, digest, sizeof(digest)));
+	CHECK(!tpm_ak_create(t, &again));
+	CHECK(again.public_len == ak.public_len &&
+	      !memcmp(again.public, ak.public, ak.public_len));
+	ret = 0;
+out:
+	tpm_key_flush(t, &ak);
+	tpm_key_flush(t, &again);
+	return ret;
+}
+
+/*
+ * attest verify passes the key and signature checks of the evidence
+ * attest collects from this TPM, and fails them once a signature is
+ * another's.
+ */
+static int evidence_verifies(void)
+{
+	static const char * const passed[] = {
+		"  OK    attestation key: restricted, fixed to this TPM\n",
+		"  OK    quote: ECDSA signature by the attestation key\n",
+		"  OK    quote: PCR digest matches the listed values\n",
+		"  OK    register: ECDSA signature by the attestation key\n",
+	};
+	static char report[ATTEST_REPORT_MAX];
+	__u8 nonce[16] = { 6 };
+	struct attest_expect expect = {
+		.nonce		= nonce,
+		.nonce_len	= sizeof(nonce),
+	};
+	char *doc = NULL, *sig;
+	size_t len, cap, i;
+	int ret = 1;
+
+	CHECK(!attest_evidence_config(nonce, sizeof(nonce), 1u << CHAIN_PCR,
+				      NULL, NULL, &doc, &len, &cap));
+	attest_verify(doc, len, &expect, report, sizeof(report));
+	for (i = 0; i < ARRAY_SIZE(passed); i++) {
+		if (!str_contains(report, passed[i])) {
+			fputs(report, stderr);
+			CHECK(!"a key or signature check failed");
+		}
+	}
+	sig = span_find(doc, len, "\"signature\":\"");
+	CHECK(sig);
+	sig += strlen("\"signature\":\"") + 20;
+	*sig = *sig == '0' ? '1' : '0';
+	attest_verify(doc, len, &expect, report, sizeof(report));
+	CHECK(!str_contains(report, passed[1]) ||
+	      !str_contains(report, passed[3]));
+	ret = 0;
+out:
+	xfree(doc, cap);
+	return ret;
+}
+
 int main(int argc, char **argv)
 {
 	__u8 branch_written[32], branch_init[32], policy[32], values[64];
@@ -395,6 +480,16 @@ int main(int argc, char **argv)
 		tpm_close(t);
 		t = NULL;
 		CHECK(!evidence_cases(event));
+	} else if (!strcmp(argv[1], "keys")) {
+		CHECK(!attestation_key_case(t));
+		CHECK(!tpm_nv_define(t, NV_INDEX, policy, NULL, 0));
+		register_defined = true;
+		CHECK(!tpm_nv_extend_first(t, NV_INDEX, CHAIN_PCR_MASK,
+					   branch_written, branch_init, event));
+		tpm_close(t);
+		t = NULL;
+		CHECK(!evidence_verifies());
+		puts("the attestation key on P-384 signs with SHA-384, and attest verify takes its evidence");
 	} else {
 		CHECK(!strcmp(argv[1], "identity"));
 		tpm_close(t);

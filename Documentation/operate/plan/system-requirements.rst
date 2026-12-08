@@ -324,7 +324,7 @@ TPM
    * - ECC NIST P-384 restricted decryption primary keys with AES-128-CFB in
        the endorsement hierarchy
      - The session key that salts every TPM session.
-   * - ECC NIST P-384 primary keys with ECDSA and SHA-256 in the
+   * - ECC NIST P-384 primary keys with ECDSA and SHA-384 in the
        endorsement hierarchy
      - The attestation key that ``shirudo attest`` signs evidence with.
    * - An endorsement key in the TCG high-range P-384 template, or the

@@ -94,7 +94,7 @@ a TPM's P-256 endorsement key is not used.
      - AES-256 in CFB mode
      - AES-128 in CFB mode
    * - Scheme
-     - ECDSA with SHA-256
+     - ECDSA with SHA-384
      - Null
      - Null
    * - Key

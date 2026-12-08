@@ -48,13 +48,13 @@ int base64_encode(const __u8 *data, size_t len,
 		  char *out, size_t out_sz) __must_check;
 
 /*
- * ECDSA over SHA-256 on P-384: 0 when (r, s) is valid for digest under
+ * ECDSA over SHA-384 on P-384: 0 when (r, s) is valid for digest under
  * the point (x, y), -EKEYREJECTED when not, -EINVAL for a point off the
  * curve.
  */
 int ecdsa_p384_verify(const __u8 x[CRYPTO_P384_LEN],
 		      const __u8 y[CRYPTO_P384_LEN],
-		      const __u8 digest[CRYPTO_SHA256_LEN],
+		      const __u8 digest[CRYPTO_SHA384_LEN],
 		      const __u8 r[CRYPTO_P384_LEN],
 		      const __u8 s[CRYPTO_P384_LEN]) __must_check;
 
