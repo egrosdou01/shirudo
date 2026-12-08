@@ -91,7 +91,7 @@ Causes
      refuses it the identity pin, which also counts as ``ObjGet``.
    - A shipped unit runs the host's installed binary because its
      drop-in is missing.
-   - The message follows ``tpm: not the TPM init bound (attestation key
+   - The message follows ``tpm: not the TPM init bound (session key
      name differs)``: the TPM that answers is not the TPM ``init`` bound
      this boot.
 

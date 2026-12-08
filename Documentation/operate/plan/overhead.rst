@@ -283,7 +283,7 @@ Timers
 The four timers start a new ``shirudo`` process each time. Every run of
 a target command other than ``init`` and ``version`` checks that all 48
 guards are attached, loading the kernel's BTF to do so, and creates the
-TPM attestation key, see `TPM commands`_.
+session key that salts its TPM sessions, see `TPM commands`_.
 
 .. list-table::
    :header-rows: 1
@@ -346,15 +346,17 @@ TPM commands
    * - ``status``
      - Adds reads of the measurement register's NV index.
    * - ``status --otel``
-     - Adds a second attestation key, created with
-       ``TPM2_CreatePrimary`` for the quote and flushed after it, and
-       ``TPM2_Quote`` of the keepalive body.
+     - Adds the attestation key, created with ``TPM2_CreatePrimary``
+       for the quote and flushed after it, and ``TPM2_Quote`` of the
+       keepalive body.
    * - ``upatch load``, ``upatch unload``
      - One register extension: about 20 commands, among them a new
-       RSA-3072 primary key (the NV writer key), a new attestation key, a
-       signature, a policy session and ``TPM2_NV_Extend``.
+       RSA-3072 primary key (the NV writer key), the session key of
+       another TPM connection, a signature, a policy session and
+       ``TPM2_NV_Extend``.
    * - ``init`` in the initrd
-     - Two RSA-3072 primary keys and two attestation keys,
+     - Two RSA-3072 primary keys, the session key of each TPM
+       connection,
        ``TPM2_NV_UndefineSpace`` and ``TPM2_NV_DefineSpace`` of the
        register, the first extension, and extensions of PCR 9 and the
        config PCR.
@@ -364,12 +366,13 @@ TPM commands
      - A quote over 14 PCRs by default, ``TPM2_NV_Certify`` of the
        register and the endorsement key.
 
-With the default timers an idle target creates its attestation key about
-17 times per minute, twice in each keepalive. The register is an orderly NV index, so an
-extension updates it in TPM RAM rather than writing NV memory each time.
-``init`` defines the index again at every boot. In the test VM, with
-swtpm, the extension took 0.44 s of a 0.50 s load, binding the register
-at boot 0.56 s and ``attest`` 0.46 s.
+With the default timers an idle target creates an ECC primary key about
+17 times per minute. Each command creates the session key, and a
+keepalive the attestation key as well. The register is an orderly NV
+index, so an extension updates it in TPM RAM rather than writing NV
+memory each time. ``init`` defines the index again at every boot. In the
+test VM, with swtpm, the extension took 0.44 s of a 0.50 s load, binding
+the register at boot 0.56 s and ``attest`` 0.46 s.
 :doc:`/concepts/background/tpm` explains the objects involved.
 
 The keepalive's ``TPM2_CreatePrimary`` derives the P-384 key from the
