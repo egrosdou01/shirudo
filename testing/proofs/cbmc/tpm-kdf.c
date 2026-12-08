@@ -105,6 +105,11 @@ static __u8 *seed(void)
 	return any_bytes(TPM_SHA384_LEN);
 }
 
+/*
+ * LEN picks what runs: 0 tpm_kdfa(), 1 tpm_kdfa_sha384(), 2 tpm_kdfe(), 3
+ * the two credential protections. All in one run peak at 7.7 GB, the
+ * largest alone at 2.9 GB.
+ */
 static char *label(void)
 {
 	char *s = any_bytes(LABEL_MAX + 1);
@@ -120,22 +125,27 @@ void harness(void)
 
 	__CPROVER_assume(key_len <= 64 && out_len <= OUT_MAX);
 	out = any_bytes(OUT_MAX);
-	if (!tpm_kdfa(any_bytes(64), key_len, label(),
+	if (LEN == 0 &&
+	    !tpm_kdfa(any_bytes(64), key_len, label(),
 		      any_bytes(TPM_NAME_LEN), u_len,
 		      any_bytes(TPM_NAME_LEN), v_len, out, out_len))
 		__CPROVER_assert(u_len <= TPM_NAME_LEN && v_len <= TPM_NAME_LEN,
 				 "KDFa contexts of names");
-	if (!tpm_kdfa_sha384(any_bytes(64), key_len, label(),
+	if (LEN == 1 &&
+	    !tpm_kdfa_sha384(any_bytes(64), key_len, label(),
 			     any_bytes(TPM_NAME_LEN), u_len,
 			     any_bytes(TPM_NAME_LEN), v_len, out, out_len))
 		__CPROVER_assert(u_len <= TPM_NAME_LEN && v_len <= TPM_NAME_LEN,
 				 "KDFa with SHA-384 contexts of names");
-	if (!tpm_kdfe(any_bytes(TPM_P384_BYTES), label(),
+	if (LEN == 2 &&
+	    !tpm_kdfe(any_bytes(TPM_P384_BYTES), label(),
 		      any_bytes(TPM_P384_BYTES), u_len,
 		      any_bytes(TPM_P384_BYTES), v_len, seed()))
 		__CPROVER_assert(u_len <= TPM_P384_BYTES &&
 				 v_len <= TPM_P384_BYTES,
 				 "KDFe parties of coordinates");
+	if (LEN != 3)
+		return;
 	if (tpm_credential_protect(digest(), any_bytes(TPM_NAME_LEN), digest(),
 				   any_bytes(TPM_ID_OBJECT_LEN)))
 		return;
