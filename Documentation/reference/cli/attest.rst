@@ -50,6 +50,11 @@ The attestation key is a fixed-template primary under the endorsement
 hierarchy. With ``--challenge``, ``attest`` activates the credential the
 operator made for that key and includes it, which proves that the key
 lives in the same TPM as the endorsement key (:doc:`attest-challenge`).
+A challenge names both keys. ``attest`` creates the endorsement key of
+the challenge's type and compares the two names with those of its keys
+before it asks the TPM to activate the credential. It fails when one
+differs (``attest: the challenge was made for another attestation key``
+or ``attest: the challenge was made for another endorsement key``).
 
 Both keys are primaries under the endorsement hierarchy, created from the
 templates below, so one TPM always yields the same keys and names. A
@@ -172,7 +177,9 @@ Exit status
      - A usage error: an unknown option, an option given twice, a value
        missing or empty, or an argument. An invalid ``--nonce`` or
        ``--pcrs``, or a ``--challenge`` file that is not a shirudo
-       credential challenge.
+       credential challenge. A challenge without the name of its
+       endorsement key is none, and neither is one whose name or blob
+       does not have the length that key's has.
 
 Files and environment
 ---------------------

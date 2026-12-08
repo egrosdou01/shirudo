@@ -26,11 +26,13 @@
 /*
  * A challenge an operator made with `shirudo attest challenge`: the
  * blob and the encrypted seed TPM2_ActivateCredential takes, for the
- * attestation key of the given name under the P-384 endorsement key or,
- * with ek_rsa, the RSA one.
+ * attestation key of the given name under the endorsement key of the
+ * given name, the one on P-384 or, with ek_rsa, the RSA one.
  */
 struct attest_challenge {
 	bool		ek_rsa;
+	__u8		ek_name[TPM_EK_NAME_LEN];
+	size_t		ek_name_len;
 	__u8		ak_name[TPM_NAME_LEN];
 	__u8		blob[TPM_ID_OBJECT_SHA384_LEN];
 	size_t		blob_len;

@@ -239,11 +239,19 @@ json.dump(corrupt, open(sys.argv[2] + "/challenge-corrupt.json", "w"))
 foreign = copy.deepcopy(d)
 foreign["ak_name"] = "000b" + "00" * 32
 json.dump(foreign, open(sys.argv[2] + "/challenge-foreign.json", "w"))
+other = copy.deepcopy(d)
+name = bytearray.fromhex(other["ek"]["name"])
+name[-1] ^= 1
+other["ek"]["name"] = name.hex()
+json.dump(other, open(sys.argv[2] + "/challenge-other-ek.json", "w"))
 PY
 	! "$SHIRUDO_BIN" attest --nonce=1112 --challenge="$W/challenge-corrupt.json" \
 		--output="$W/corrupt-evidence.json" &&
 	! "$SHIRUDO_BIN" attest --nonce=1112 --challenge="$W/challenge-foreign.json" \
-		--output="$W/foreign-evidence.json"
+		--output="$W/foreign-evidence.json" &&
+	! "$SHIRUDO_BIN" attest --nonce=1112 --challenge="$W/challenge-other-ek.json" \
+		--output="$W/other-ek-evidence.json" 2>"$W/other-ek.err" &&
+	grep -q "the challenge was made for another endorsement key" "$W/other-ek.err"
 '
 
 test_expect_success 'the evidence carries the endorsement key tpm2_createek -G ecc384 makes, and it activates the challenge' '

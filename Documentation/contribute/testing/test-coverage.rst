@@ -413,7 +413,8 @@ signed config image.
      - Register lifecycle before ``init``, binding, ``attest``,
        ``verify``, ``predict`` and ``challenge``, a TPM reset, the note
        on an endorsement key that is not on P-384 and its refusal with
-       ``--require-p384-ek``. Runs in the register VM
+       ``--require-p384-ek``, the refusal of a challenge made for
+       another endorsement key. Runs in the register VM
    * - ``t4004-config-attest``
      - Config activation in the evidence and its verification. Tests both PCR
        and NvPCR configurations, the qualifying data of the TPM signatures
@@ -431,7 +432,10 @@ signed config image.
        records before it. The attestation key is on P-384 and signs
        with SHA-384, its quote carries the SHA-384 of the PCR it
        selects, and ``attest verify`` passes the key and signature
-       checks of the evidence ``attest`` collects from the simulator
+       checks of the evidence ``attest`` collects from the simulator.
+       ``attest`` answers a challenge for its endorsement key with the
+       credential, and refuses the same challenge under another
+       endorsement key's name, whose blob the TPM would take
    * - ``t4006-keepalive-quotes``
      - The quotes of :src:`testing/fixtures/keepalive/quotes.tsv`: each
        row's ``body_sha256`` is SHA-256 of its body file, and fails on
@@ -457,7 +461,8 @@ signed config image.
        ``EINVAL`` and no ``BpffsMount`` count
    * - ``t4102-tpm-chain``
      - Replay, measured load and unload, evidence from the VM's TPM,
-       challenges with P-384 and RSA endorsement keys. Default and requested
+       challenges with P-384 and RSA endorsement keys, the refusal of
+       one made for another endorsement key. Default and requested
        status JSON give the saved log's size and entry count before a load,
        after it and after the unload. Only the requested report lists the
        projected records, in file order.

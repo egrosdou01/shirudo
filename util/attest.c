@@ -368,6 +368,12 @@ int attest_evidence_config(const __u8 *nonce, size_t nonce_len,
 			ret = -EKEYREJECTED;
 			goto out;
 		}
+		if (ek.name_len != challenge->ek_name_len ||
+		    memcmp(challenge->ek_name, ek.name, ek.name_len)) {
+			pr_err("attest: the challenge was made for another endorsement key");
+			ret = -EKEYREJECTED;
+			goto out;
+		}
 		ret = tpm_activate_credential(tpm, &ak, &ek,
 					      challenge->blob,
 					      challenge->blob_len,
@@ -1742,8 +1748,11 @@ int attest_challenge_read(const char *path,
 {
 	char blob_hex[2 * TPM_ID_OBJECT_SHA384_LEN + 1], secret_hex[2 * 256 + 1];
 	char ak_hex[2 * TPM_NAME_LEN + 1], kind[32], type[16];
+	char ek_hex[2 * TPM_EK_NAME_LEN + 1];
 	struct json_field ek_sub[] = {
 		{ "type", JSON_T_STRING, type, sizeof(type), 0, NULL,
+		  0 },
+		{ "name", JSON_T_STRING, ek_hex, sizeof(ek_hex), 0, NULL,
 		  0 },
 	};
 	struct json_field top[] = {
@@ -1765,6 +1774,7 @@ int attest_challenge_read(const char *path,
 	memset(out, 0, sizeof(*out));
 	kind[0] = '\0';
 	type[0] = '\0';
+	ek_hex[0] = '\0';
 	ak_hex[0] = '\0';
 	blob_hex[0] = '\0';
 	secret_hex[0] = '\0';
@@ -1774,13 +1784,18 @@ int attest_challenge_read(const char *path,
 	ret = json_parse(doc, len, top, ARRAY_SIZE(top));
 	xfree(doc, len + 1);
 	if (ret || !top[0].seen || strcmp(kind, "shirudo-credential") ||
-	    !ek_sub[0].seen || !top[2].seen || !top[3].seen || !top[4].seen)
+	    !ek_sub[0].seen || !ek_sub[1].seen || !top[2].seen ||
+	    !top[3].seen || !top[4].seen ||
+	    attest_parse_ek_name(ek_hex, out->ek_name, &out->ek_name_len))
 		return -EINVAL;
 	if (!strcmp(type, "rsa"))
 		out->ek_rsa = true;
 	else if (strcmp(type, EK_TYPE))
 		return -EINVAL;
-	if (hex_decode(ak_hex, out->ak_name, TPM_NAME_LEN) ||
+	/* Only the key on P-384 has a SHA-384 name, and the longer blob. */
+	if (out->ek_name_len != (out->ek_rsa ? TPM_NAME_LEN :
+					       TPM_EK_NAME_LEN) ||
+	    hex_decode(ak_hex, out->ak_name, TPM_NAME_LEN) ||
 	    hex_decode_max(blob_hex, out->blob, sizeof(out->blob),
 			   &out->blob_len) ||
 	    out->blob_len != (out->ek_rsa ? TPM_ID_OBJECT_LEN :

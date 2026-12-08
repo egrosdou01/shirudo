@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #include <shirudo/string.h>
@@ -317,10 +318,89 @@ static void a_challenge_reads_back_as_the_target_takes_it(void)
 	ASSERT_EQ(close(fd), 0);
 	xfree(out, cap);
 	EXPECT_EQ(attest_challenge_read("challenge.json", &challenge), 0);
+	EXPECT_FALSE(challenge.ek_rsa);
+	EXPECT_UEQ(challenge.ek_name_len, TPM_EK_NAME_LEN);
 	EXPECT_UEQ(challenge.blob_len, TPM_ID_OBJECT_SHA384_LEN);
 	EXPECT_UEQ(challenge.secret_len, 4 + 2 * TPM_P384_BYTES);
 	EXPECT_EQ(unlink("challenge.json"), 0);
 	unit_tmpdir_leave(&tmp);
+}
+
+#define AK_NAME	"000b1111111111111111111111111111111111111111111111111111111111111111"
+
+/*
+ * attest_challenge_read() on a challenge for the endorsement key of a
+ * type with a name of name_len bytes, none for 0, and a blob of
+ * blob_len bytes.
+ */
+static int challenge_read(const char *type, size_t name_len, size_t blob_len,
+			  struct attest_challenge *c)
+{
+	char name[2 * TPM_EK_NAME_LEN + 1], blob[2 * TPM_ID_OBJECT_SHA384_LEN + 3];
+	__u8 bytes[TPM_ID_OBJECT_SHA384_LEN + 1] = {};
+	char doc[1024], path[64];
+	int fd, len, ret;
+
+	hex_encode(bytes, name_len, name);
+	hex_encode(bytes, blob_len, blob);
+	len = strsprintf(doc, sizeof(doc),
+			 "{\"schema\":1,\"kind\":\"shirudo-credential\","
+			 "\"ek\":{\"type\":\"%s\"%s%s%s},\"ak_name\":\"" AK_NAME "\","
+			 "\"credential_blob\":\"%s\",\"secret\":\"0001ff\"}",
+			 type, name_len ? ",\"name\":\"" : "", name,
+			 name_len ? "\"" : "", blob);
+	fd = memfd_create("challenge", MFD_CLOEXEC);
+	if (len < 0 || fd < 0 || write_complete(fd, doc, (size_t)len) ||
+	    strsprintf(path, sizeof(path), "/proc/self/fd/%d", fd) < 0)
+		ret = -EIO;
+	else
+		ret = attest_challenge_read(path, c);
+	if (fd >= 0)
+		close(fd);
+	return ret;
+}
+
+/*
+ * The type names the key, and each key has a name and a blob of one
+ * length: the blob's HMAC is the size of the name's digest.
+ */
+static void a_challenge_names_its_endorsement_key(void)
+{
+	struct attest_challenge c;
+
+	ASSERT_EQ(challenge_read("ecc-p384", TPM_EK_NAME_LEN,
+				 TPM_ID_OBJECT_SHA384_LEN, &c), 0);
+	EXPECT_FALSE(c.ek_rsa);
+	EXPECT_UEQ(c.ek_name_len, TPM_EK_NAME_LEN);
+	EXPECT_UEQ(c.blob_len, TPM_ID_OBJECT_SHA384_LEN);
+	EXPECT_UEQ(c.secret_len, 3);
+	ASSERT_EQ(challenge_read("rsa", TPM_NAME_LEN, TPM_ID_OBJECT_LEN, &c),
+		  0);
+	EXPECT_TRUE(c.ek_rsa);
+	EXPECT_UEQ(c.ek_name_len, TPM_NAME_LEN);
+	EXPECT_UEQ(c.blob_len, TPM_ID_OBJECT_LEN);
+
+	EXPECT_EQ(challenge_read("ecc-p384", TPM_EK_NAME_LEN,
+				 TPM_ID_OBJECT_LEN, &c), -EINVAL);
+	EXPECT_EQ(challenge_read("ecc-p384", TPM_NAME_LEN,
+				 TPM_ID_OBJECT_SHA384_LEN, &c), -EINVAL);
+	EXPECT_EQ(challenge_read("ecc-p384", TPM_NAME_LEN, TPM_ID_OBJECT_LEN,
+				 &c), -EINVAL);
+	EXPECT_EQ(challenge_read("ecc-p384", TPM_EK_NAME_LEN,
+				 TPM_ID_OBJECT_SHA384_LEN + 1, &c), -EINVAL);
+	EXPECT_EQ(challenge_read("ecc-p384", 0, TPM_ID_OBJECT_SHA384_LEN,
+				 &c), -EINVAL);
+	EXPECT_EQ(challenge_read("rsa", TPM_NAME_LEN,
+				 TPM_ID_OBJECT_SHA384_LEN, &c), -EINVAL);
+	EXPECT_EQ(challenge_read("rsa", TPM_EK_NAME_LEN, TPM_ID_OBJECT_LEN,
+				 &c), -EINVAL);
+	EXPECT_EQ(challenge_read("rsa", TPM_NAME_LEN - 1, TPM_ID_OBJECT_LEN,
+				 &c), -EINVAL);
+	EXPECT_EQ(challenge_read("rsa", 0, TPM_ID_OBJECT_LEN, &c), -EINVAL);
+	EXPECT_EQ(challenge_read("ecc-p256", TPM_NAME_LEN, TPM_ID_OBJECT_LEN,
+				 &c), -EINVAL);
+	EXPECT_EQ(challenge_read("ecc", TPM_EK_NAME_LEN,
+				 TPM_ID_OBJECT_SHA384_LEN, &c), -EINVAL);
 }
 
 /* attest challenge on the evidence at doc, and whether it made one. */
@@ -406,6 +486,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(verify_wants_an_endorsement_key_once_p384_is_required),
 	UNIT_CASE(record_without_digest_is_refused),
 	UNIT_CASE(a_challenge_reads_back_as_the_target_takes_it),
+	UNIT_CASE(a_challenge_names_its_endorsement_key),
 	UNIT_CASE(challenge_notes_an_endorsement_key_on_rsa_or_refuses_on_request),
 	UNIT_CASE(an_endorsement_key_name_is_34_or_50_bytes),
 	{}

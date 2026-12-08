@@ -317,7 +317,11 @@ test_expect_success 'a wrong credential, a tampered blob and a foreign challenge
 	! ./$R evidence $nonce "$WORK/challenge-tampered.json" >/dev/null 2>&1 &&
 	sed "s/\"ak_name\":\"000b[0-9a-f]\{4\}/\"ak_name\":\"000b0000/" \
 		"$WORK/challenge.json" >"$WORK/challenge-foreign.json" &&
-	! ./$R evidence $nonce "$WORK/challenge-foreign.json" >/dev/null 2>&1
+	! ./$R evidence $nonce "$WORK/challenge-foreign.json" >/dev/null 2>&1 &&
+	py "import json; d=json.load(open(\"$WORK/challenge.json\")); n=bytearray.fromhex(d[\"ek\"][\"name\"]); n[-1]^=1; d[\"ek\"][\"name\"]=n.hex(); open(\"$WORK/challenge-other-ek.json\",\"w\").write(json.dumps(d))" &&
+	! ./$R evidence $nonce "$WORK/challenge-other-ek.json" \
+		>/dev/null 2>"$WORK/other-ek.err" &&
+	grep -q "the challenge was made for another endorsement key" "$WORK/other-ek.err"
 '
 
 test_expect_success 'the P-384 endorsement key protects and activates the challenge' '

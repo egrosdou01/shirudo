@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #include "tpm_internal.h"
 
@@ -15,6 +17,8 @@
 #include "chain.h"
 #include "crypto.h"
 #include "eventlog.h"
+#include "hex.h"
+#include "io.h"
 #include "json.h"
 #include "malloc.h"
 #include "paths.h"
@@ -354,6 +358,78 @@ out:
 	return ret;
 }
 
+/* A file that holds doc, for a reader that takes a path. */
+static int file_of(const char *doc, size_t len, char path[64])
+{
+	int fd = memfd_create("challenge", MFD_CLOEXEC);
+
+	if (fd < 0)
+		return -1;
+	if (write_complete(fd, doc, len) ||
+	    strsprintf(path, 64, "/proc/self/fd/%d", fd) < 0) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+/*
+ * The evidence attest collects carries the endorsement key on P-384,
+ * which attest challenge takes with --require-p384-ek too. attest
+ * answers the challenge with its credential. The same challenge under
+ * the name of another endorsement key still holds a blob the TPM would
+ * take, so that it is refused shows the name was compared.
+ */
+static int credential_comes_back(void)
+{
+	struct attest_challenge_policy pol = {
+		.trust_presented = true,
+		.require_p384_ek = true,
+	};
+	char *doc = NULL, *made = NULL, *answer = NULL;
+	char hex[2 * TPM_CREDENTIAL_LEN + 1], path[64];
+	size_t len, cap = 0, made_len, made_cap = 0;
+	static char report[ATTEST_REPORT_MAX];
+	__u8 credential[TPM_CREDENTIAL_LEN];
+	struct attest_challenge challenge;
+	size_t answer_len, answer_cap = 0;
+	__u8 nonce[16] = { 8 };
+	int fd = -1, ret = 1;
+
+	CHECK(!attest_evidence_config(nonce, sizeof(nonce), 1u << CHAIN_PCR,
+				      NULL, NULL, &doc, &len, &cap));
+	CHECK(!attest_challenge_make(doc, len, &pol, credential, &made,
+				     &made_len, &made_cap, report,
+				     sizeof(report)));
+	CHECK(str_contains(report, "  OK    endorsement key: on P-384\n"));
+	fd = file_of(made, made_len, path);
+	CHECK(fd >= 0);
+	CHECK(!attest_challenge_read(path, &challenge));
+	CHECK(!challenge.ek_rsa && challenge.ek_name_len == TPM_EK_NAME_LEN);
+	CHECK(!attest_evidence_config(nonce, sizeof(nonce), 1u << CHAIN_PCR,
+				      &challenge, NULL, &answer, &answer_len,
+				      &answer_cap));
+	hex_encode(credential, sizeof(credential), hex);
+	CHECK(str_contains(answer, hex));
+	xfree(answer, answer_cap);
+	answer = NULL;
+	answer_cap = 0;
+	challenge.ek_name[challenge.ek_name_len - 1] ^= 1;
+	CHECK(attest_evidence_config(nonce, sizeof(nonce), 1u << CHAIN_PCR,
+				     &challenge, NULL, &answer, &answer_len,
+				     &answer_cap) == -EKEYREJECTED);
+	ret = 0;
+out:
+	if (fd >= 0)
+		close(fd);
+	memzero_explicit(credential, sizeof(credential));
+	memzero_explicit(hex, sizeof(hex));
+	xfree(answer, answer_cap);
+	xfree(made, made_cap);
+	xfree(doc, cap);
+	return ret;
+}
+
 int main(int argc, char **argv)
 {
 	__u8 branch_written[32], branch_init[32], policy[32], values[64];
@@ -490,6 +566,15 @@ int main(int argc, char **argv)
 		t = NULL;
 		CHECK(!evidence_verifies());
 		puts("the attestation key on P-384 signs with SHA-384, and attest verify takes its evidence");
+	} else if (!strcmp(argv[1], "challenge")) {
+		CHECK(!tpm_nv_define(t, NV_INDEX, policy, NULL, 0));
+		register_defined = true;
+		CHECK(!tpm_nv_extend_first(t, NV_INDEX, CHAIN_PCR_MASK,
+					   branch_written, branch_init, event));
+		tpm_close(t);
+		t = NULL;
+		CHECK(!credential_comes_back());
+		puts("attest answers a challenge for its endorsement key, and none for another");
 	} else {
 		CHECK(!strcmp(argv[1], "identity"));
 		tpm_close(t);
