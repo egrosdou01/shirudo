@@ -14,9 +14,12 @@ whose key exchange rests on an elliptic curve alone can be recorded
 today and decrypted once a quantum computer breaks that curve; a group
 with ML-KEM closes that for the session keys. The ``tls-pqc-kex``
 upatch of :src:`upatches/tls-pqc-kex/` probes two functions inside the
-target's ``libssl.so.3`` and refuses, for the servers its package
-labels, TLS 1.2 and every TLS 1.3 group without ML-KEM. It counts each
-handshake it passes or blocks.
+target's ``libssl.so.3``. The ``ssl_security_default_callback()`` probe, which
+OpenSSL calls before it uses a protocol version or a group, is where
+the upatch refuses TLS 1.2 and any TLS 1.3 group without ML-KEM. The
+``ossl_statem_fatal()`` probe, where OpenSSL ends a failed handshake, is
+where the upatch counts what was blocked. It counts each handshake it
+passes or blocks.
 
 A uprobe is written for one build of a library: the upatch names its
 functions by file offset. So you build the package against a copy of
@@ -126,13 +129,20 @@ Build the package for the target's libssl
           Build ID: 9512711d8b820c749301e4109ee03871a32a8404
       target# cp /usr/lib/x86_64-linux-gnu/libssl.so.3 /mnt/shirudo-out/
 
-   The offsets at the top of
-   :src:`upatches/tls-pqc-kex/tls-pqc-kex.bpf.c` belong to the build
-   with this ID. A target with another build needs the offsets read
-   again, as the package's :src:`upatches/tls-pqc-kex/README.md` says,
-   before you sign anything: the builder cannot tell that they are
-   wrong. The guest sees ``build/test-vm/vms/quickstart/result/`` of
-   your checkout as ``/mnt/shirudo-out``.
+   The offsets defined at the beginning of
+   :src:`upatches/tls-pqc-kex/tls-pqc-kex.bpf.c` match the
+   ``libssl3t64`` 3.5.5-1ubuntu3.7 build. A target running a different
+   build needs those offsets re-read from its binary before we sign
+   anything, as :src:`upatches/tls-pqc-kex/README.md` describes. The
+   builder signs the build ID into the package, but cannot verify the
+   offsets are right. The guest sees
+   ``build/test-vm/vms/quickstart/result/`` of your checkout as
+   ``/mnt/shirudo-out``.
+
+   .. note::
+
+      Without the library copy step, the load on the target machine
+      fails with ``binary_mismatch`` in phase ``target_verify``.
 
 2. Copy the package and give it a tree entry for x86-64:
 
