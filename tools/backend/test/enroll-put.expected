@@ -8,7 +8,7 @@ enroll-put: loaded bindings: 0
 again: status 0
 enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is enrolled with ek_name 000ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01, not ek_name 000ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-09, nothing loaded
 rebound: status 1
-enroll-put: 000bcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc (ek_name none, node_id none): enrolled
+enroll-put: 000bcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc (ek_name 000bffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff, node_id none): enrolled
 check: status 0
 enroll-put: the file is not a JSON value, nothing loaded
 not json: status 1
@@ -24,6 +24,10 @@ enroll-put: binding 1: ak_name is not 000b and 64 lowercase hex digits, nothing 
 upper ak: status 1
 enroll-put: binding 1: ek_name is not 000c and 96 or 000b and 64 lowercase hex digits, nothing loaded
 bad ek: status 1
+enroll-put: binding 1: ek_name is not 000c and 96 or 000b and 64 lowercase hex digits, nothing loaded
+short ek on P-384: status 1
+enroll-put: binding 1: ak_name is not 000b and 64 lowercase hex digits, nothing loaded
+ak with a SHA-384 name: status 1
 enroll-put: binding 1 has the key "trust", which is not ak_name, ek_name or node_id, nothing loaded
 unknown key: status 1
 enroll-put: 000bcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc is bound twice, nothing loaded

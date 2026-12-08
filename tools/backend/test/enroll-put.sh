@@ -8,8 +8,9 @@
 # --check loads nothing; a rename after the enrollment wins over the
 # builder's name. Then what it refuses, each with a message and nothing
 # loaded: a file that is not JSON or not of the form, a name that is not
-# a TPM name, a key bound twice, a node_id with a control character, a
-# missing file and wrong usage.
+# a TPM name, a SHA-384 name for anything but an endorsement key, a key
+# bound twice, a node_id with a control character, a missing file and
+# wrong usage.
 
 set -eu
 
@@ -23,6 +24,8 @@ a=000b$(printf '%064d' 0 | tr 0 a)
 b=000b$(printf '%064d' 0 | tr 0 b)
 c=000b$(printf '%064d' 0 | tr 0 c)
 e=000c$(printf '%096d' 0 | tr 0 e)
+# The name of an endorsement key on RSA-2048.
+f=000b$(printf '%064d' 0 | tr 0 f)
 
 # run <what> <command>...: run a command, then name its status.
 run()
@@ -57,7 +60,8 @@ cat >"$work/other.json" <<BINDINGS
 ]}
 BINDINGS
 run 'rebound' "$job" "$work/other.json"
-printf '{"source": "vm-host-2", "nodes": [{"ak_name": "%s"}]}\n' "$c" >"$work/check.json"
+printf '{"source": "vm-host-2", "nodes": [{"ak_name": "%s", "ek_name": "%s"}]}\n' \
+	"$c" "$f" >"$work/check.json"
 run 'check' "$job" --check "$work/check.json"
 
 # shellcheck disable=SC2086 # a command with its options, to be split
@@ -71,6 +75,8 @@ refused 'no ak' '{"source": "s", "nodes": [{"node_id": "x"}]}'
 refused 'short ak' '{"source": "s", "nodes": [{"ak_name": "000b01"}]}'
 refused 'upper ak' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"000B${a#000b}\"}]}"
 refused 'bad ek' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"$c\", \"ek_name\": \"\"}]}"
+refused 'short ek on P-384' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"$c\", \"ek_name\": \"000c${f#000b}\"}]}"
+refused 'ak with a SHA-384 name' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"$e\"}]}"
 refused 'unknown key' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"$c\", \"trust\": \"enrolled\"}]}"
 refused 'bound twice' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"$c\"}, {\"ak_name\": \"$c\"}]}"
 refused 'control in node_id' "{\"source\": \"s\", \"nodes\": [{\"ak_name\": \"$c\", \"node_id\": \"a\\u0007\"}]}"
