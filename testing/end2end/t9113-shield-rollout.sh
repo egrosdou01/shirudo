@@ -13,9 +13,10 @@
 # The java-pqc-tls shield then takes the same way on the same node, as
 # the tree's third and fourth operations: once the node has it, a JVM a
 # user manager starts does its TLS on BouncyCastle, both on the context
-# any code gets and on one pinned to SunJSSE, and the OpenSSL server it
-# reaches sees X25519MLKEM768; once the node retires it, a JVM is back on
-# SunJSSE. The JDK of the node negotiates X25519MLKEM768 itself, so the
+# any code gets and on one pinned to SunJSSE, the OpenSSL server it
+# reaches sees X25519MLKEM768, and a server that offers X25519 alone,
+# which the JDK takes without the shield, is refused; once the node
+# retires it, a JVM is back on SunJSSE. The JDK of the node negotiates X25519MLKEM768 itself, so the
 # class of the socket, not the group, says whether the shield ran.
 #
 # end2end/host.sh runs it on the host after t9111, as root, against a
@@ -81,10 +82,11 @@ jvm() {
 		>"$W/jvm"
 }
 
-# Run pqcTlsProbe the same way against an OpenSSL server on the node, and
-# write what it printed and the groups the server saw to $W/tls.
+# Run pqcTlsProbe the same way against an OpenSSL server on the node that
+# offers the groups $1, X25519MLKEM768:X25519 by default, and write what
+# it printed and the groups the server saw to $W/tls.
 tls() {
-	on edge "sh /workspace/shirudo/testing/end2end/pqc_tls_jvm.sh $NODE_PROBE" \
+	on edge "sh /workspace/shirudo/testing/end2end/pqc_tls_jvm.sh $NODE_PROBE $*" \
 		>"$W/tls"
 }
 
@@ -130,6 +132,15 @@ test_expect_success 'without the shield, the JDK refuses the crafted input itsel
 test_expect_success 'without java-pqc-tls, a JVM does its TLS on SunJSSE, X25519MLKEM768 already' '
 	tls &&
 	tls_on "$SUN_SOCKET"
+'
+
+test_expect_success 'without java-pqc-tls, a JVM takes X25519 from a server that offers nothing else' '
+	tls X25519 &&
+	grep -q "^pqcTlsProbe: any $SUN_SOCKET" "$W/tls" &&
+	grep -q "^pqcTlsProbe: pinned $SUN_SOCKET" "$W/tls" &&
+	grep -qx "status 0" "$W/tls" &&
+	grep -qx "group 1 X25519" "$W/tls" &&
+	grep -qx "group 2 X25519" "$W/tls"
 '
 
 # The package is staged without its build.sh, so that put-shields signs
@@ -248,6 +259,14 @@ test_expect_success 'a JVM a user manager starts does its TLS on BouncyCastle, p
 	tls &&
 	grep -qx "Picked up JAVA_TOOL_OPTIONS: -javaagent:$PQC_AGENT" "$W/tls" &&
 	tls_on "$BC_SOCKET"
+'
+
+test_expect_success 'with it, a JVM refuses a server that offers X25519 alone, pinned or not' '
+	tls X25519 &&
+	grep -q "^pqcTlsProbe: any failed: .*handshake_failure" "$W/tls" &&
+	grep -q "^pqcTlsProbe: pinned failed: .*handshake_failure" "$W/tls" &&
+	grep -qx "status 1" "$W/tls" &&
+	! grep -q "^group " "$W/tls"
 '
 
 test_expect_success 'the backend sees the node at the head of the tree, java-pqc-tls loaded' '

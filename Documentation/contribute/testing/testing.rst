@@ -1529,7 +1529,8 @@ Central, and ``badDecoder.jar`` and ``pqcTlsProbe.jar`` of
    the node that offers ``X25519MLKEM768`` and ``X25519``: a handshake on
    the context any code gets and one on a context pinned to
    ``SunJSSE`` both run on SunJSSE, and the server sees
-   ``X25519MLKEM768`` in each, which the node's JDK negotiates itself;
+   ``X25519MLKEM768`` in each, which the node's JDK negotiates itself.
+   Against a server that offers ``X25519`` alone, both take ``X25519``;
 #. publishes the shield with :src:`tools/put-shields`, from a copy of
    the package without its ``build.sh``, so that the jar of the operator
    VM is the one signed, loads the catalog with
@@ -1559,7 +1560,9 @@ Central, and ``badDecoder.jar`` and ``pqcTlsProbe.jar`` of
    ``pqcTlsProbe.jar`` again: both handshakes run on BouncyCastle's
    sockets, the pinned one too, and the server sees ``X25519MLKEM768``.
    The group alone cannot tell the shield ran, as the JDK negotiates it
-   without it;
+   without it. Against a server that offers ``X25519`` alone, both
+   handshakes fail with ``handshake_failure``, the shield being strict by
+   default;
 #. checks ``seq 3 of 3`` and ``1 loaded``, deletes the shield at seq 4,
    and checks that a JVM started after it is on SunJSSE again, and
    ``seq 4 of 4`` and ``0 loaded``.

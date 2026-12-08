@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# testing/end2end/pqc_tls_jvm.sh <jar> -- run pqcTlsProbe.jar in a JVM a
-# user manager of this node starts now, as guarded-jvm.sh does, against
-# an OpenSSL server on 127.0.0.1:14433 that offers X25519MLKEM768 and
-# X25519. Print what the JVM printed, its exit status, and a line
-# "group <n> <group>" for each handshake the server saw, which the JVM
-# cannot tell. t9113 runs it on the edge node, as root.
+# testing/end2end/pqc_tls_jvm.sh <jar> [<groups>] -- run pqcTlsProbe.jar
+# in a JVM a user manager of this node starts now, as guarded-jvm.sh does,
+# against an OpenSSL server on 127.0.0.1:14433 that offers <groups>,
+# X25519MLKEM768:X25519 by default. Print what the JVM printed, its exit
+# status, and a line "group <n> <group>" for each handshake the server
+# saw, which the JVM cannot tell. t9113 runs it on the edge node, as root.
 
 set -eu
 
-[ $# -eq 1 ] || { echo "usage: $0 <jar>" >&2; exit 2; }
+[ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: $0 <jar> [<groups>]" >&2; exit 2; }
+groups=${2:-X25519MLKEM768:X25519}
 port=14433
 work=
 spid=
@@ -32,7 +33,7 @@ install -m 0644 "$work/cert.pem" /tmp/shirudo-pqc-tls/cert.pem
 # Two handshakes, the probe's, then the server exits and its log is
 # whole.
 openssl s_server -accept "$port" -cert "$work/cert.pem" \
-	-key "$work/key.pem" -groups X25519MLKEM768:X25519 -naccept 2 -brief \
+	-key "$work/key.pem" -groups "$groups" -naccept 2 -brief \
 	-rev >"$work/server.log" 2>&1 </dev/null &
 spid=$!
 i=0
