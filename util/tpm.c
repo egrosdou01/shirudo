@@ -67,7 +67,8 @@ static int session_setup(struct tpm *t, bool active)
 			pr_err("tpm: frozen identity unreadable: %s", strerror(-ret));
 			return ret;
 		}
-		if (id.ek_name[0] || id.ek_name[1] != TPM2_ALG_SHA256) {
+		if (id.session_key_name[0] ||
+		    id.session_key_name[1] != TPM2_ALG_SHA256) {
 			pr_err("tpm: no frozen session key; trusted reboot required");
 			return -EACCES;
 		}
@@ -76,7 +77,8 @@ static int session_setup(struct tpm *t, bool active)
 	if (ret)
 		return ret;
 	if (t->session_key.name_len != TPM_NAME_LEN ||
-	    (active && memcmp(t->session_key.name, id.ek_name, TPM_NAME_LEN))) {
+	    (active && memcmp(t->session_key.name, id.session_key_name,
+			      TPM_NAME_LEN))) {
 		pr_err("tpm: not the TPM init bound (session key name differs)");
 		return -EACCES;
 	}
@@ -191,7 +193,7 @@ void tpm_close(struct tpm *t)
 	xfree(t, sizeof(*t));
 }
 
-void tpm_ek_name(struct tpm *t, __u8 out[TPM_NAME_LEN])
+void tpm_session_key_name(struct tpm *t, __u8 out[TPM_NAME_LEN])
 {
 	memcpy(out, t->session_key.name, TPM_NAME_LEN);
 }

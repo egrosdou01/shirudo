@@ -677,7 +677,7 @@ static int freeze_task_maps(struct bpf_object *obj)
  * Initial TPM contact is trusted in the authenticated initrd. Later
  * connections salt their sessions with the key whose name we freeze here.
  */
-static int record_ek_name(struct identity *id)
+static int record_session_key(struct identity *id)
 {
 	struct tpm *tpm;
 	int ret;
@@ -685,7 +685,7 @@ static int record_ek_name(struct identity *id)
 	ret = tpm_open(&tpm);
 	if (ret)
 		return ret;
-	tpm_ek_name(tpm, id->ek_name);
+	tpm_session_key_name(tpm, id->session_key_name);
 	tpm_close(tpm);
 	return 0;
 }
@@ -734,7 +734,7 @@ static int identity_build(struct identity *id)
 		pr_err("init: create TPM RSA-3072 NV writer: %s", strerror(-err));
 		return err;
 	}
-	err = record_ek_name(id);
+	err = record_session_key(id);
 	if (err) {
 		pr_err("init: record the session key name: %s (tpm_error)",
 		       strerror(-err));

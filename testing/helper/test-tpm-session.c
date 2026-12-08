@@ -292,8 +292,8 @@ int main(int argc, char **argv)
 	log_setting = getenv("TSS2_LOG");
 	CHECK(log_setting && !strcmp(log_setting, "all+none"));
 	CHECK(!getenv("TSS2_LOGFILE"));
-	tpm_ek_name(t, identity.ek_name);
-	CHECK(identity.ek_name[1] == TPM2_ALG_SHA256);
+	tpm_session_key_name(t, identity.session_key_name);
+	CHECK(identity.session_key_name[1] == TPM2_ALG_SHA256);
 	tpm_close(t);
 	t = NULL;
 	enforcing = 1;
@@ -399,12 +399,12 @@ int main(int argc, char **argv)
 		CHECK(!strcmp(argv[1], "identity"));
 		tpm_close(t);
 		t = NULL;
-		identity.ek_name[2] ^= 1;
+		identity.session_key_name[2] ^= 1;
 		CHECK(tpm_open(&other) == -EACCES && !other);
-		identity.ek_name[2] ^= 1;
-		identity.ek_name[1] = 0;
+		identity.session_key_name[2] ^= 1;
+		identity.session_key_name[1] = 0;
 		CHECK(tpm_open(&other) == -EACCES && !other);
-		identity.ek_name[1] = TPM2_ALG_SHA256;
+		identity.session_key_name[1] = TPM2_ALG_SHA256;
 		identity_error = -ENOENT;
 		CHECK(tpm_open(&other) == -ENOENT && !other);
 		identity_error = 0;
@@ -421,7 +421,7 @@ out:
 	tpm_close(other);
 	enforcing = 1;
 	identity_error = 0;
-	identity.ek_name[1] = TPM2_ALG_SHA256;
+	identity.session_key_name[1] = TPM2_ALG_SHA256;
 	if (defined) {
 		t = NULL;
 		if (tpm_open(&t) || tpm_nv_undefine(t, TEST_INDEX, NULL, 0) ||

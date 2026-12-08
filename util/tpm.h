@@ -26,7 +26,8 @@ int tpm_tcti(char *buf, size_t size);
 int tpm_open(struct tpm **out);
 int tpm_open_quiet(struct tpm **out);
 void tpm_close(struct tpm *t);
-void tpm_ek_name(struct tpm *t, __u8 out[TPM_NAME_LEN]);
+/* The name of the key that salts the sessions of this connection. */
+void tpm_session_key_name(struct tpm *t, __u8 out[TPM_NAME_LEN]);
 
 int tpm_writer_create(struct tpm *t,
 		      const __u8 seed[TPM_DIGEST_LEN],
