@@ -360,8 +360,8 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 		     struct tpm_public *out)
 {
 	struct reader r = { buf, len };
-	size_t point_len, digest_len;
 	const __u8 *policy, *n;
+	size_t digest_len;
 	__u16 kdf;
 
 	memset(out, 0, sizeof(*out));
@@ -387,11 +387,15 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 		if (get16(&r, &out->curve) || get16(&r, &kdf) ||
 		    kdf != TPM_ALG_NULL)
 			return -EINVAL;
-		point_len = tpm_ecc_point_len(out->curve);
-		if (!point_len)
+		/*
+		 * The one curve, at a constant size: with the size taken
+		 * from the curve, the tpm-public proof has to copy a point of
+		 * any length, which more than doubles its formula.
+		 */
+		if (out->curve != TPM_ECC_NIST_P384)
 			return -EPROTONOSUPPORT;
-		if (get2b_fixed(&r, out->x, point_len) ||
-		    get2b_fixed(&r, out->y, point_len))
+		if (get2b_fixed(&r, out->x, TPM_P384_BYTES) ||
+		    get2b_fixed(&r, out->y, TPM_P384_BYTES))
 			return -EINVAL;
 	} else if (out->type == TPM_ALG_RSA) {
 		if (get16(&r, &out->rsa_bits) || get32(&r, &out->rsa_exponent) ||

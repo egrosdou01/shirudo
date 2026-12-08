@@ -16,7 +16,7 @@
 
 /*
  * LEN picks the parser: 0 tpm_public_parse(), 1 tpm_ecc_public_parse(),
- * which calls it. Both in one run peak at 10 GB, twice either alone.
+ * which calls it. Both in one run peak at 4.3 GB, twice either alone.
  */
 #define ECC_PARSE	(LEN == 1)
 
