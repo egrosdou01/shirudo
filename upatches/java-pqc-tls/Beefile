@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Authors of shirudo
+
+[package]
+name = "java-pqc-tls"
+description = "A Java agent that gives the JVM's TLS hybrid ML-KEM key exchange (X25519MLKEM768) through BouncyCastle"
+license = "BSD-2-Clause"
+authors = ["Authors of shirudo"]
+
+[[upatches]]
+type = "java"
+source = "java-pqc-tls.jar"

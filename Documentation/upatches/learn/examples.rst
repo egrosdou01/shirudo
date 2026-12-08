@@ -13,9 +13,9 @@ complete observability package with arena tables, serializers, decoders
 and generated ``.rodata``, in ``kernel-cve`` three small CVE
 detectors exported from a mitigation campaign and one CVE mitigation,
 each a package of its own, ``app-sandbox``, which enforces with
-policy labels and generated ``.rodata``, and ``tls-pqc-kex``, which
+policy labels and generated ``.rodata``, ``tls-pqc-kex``, which
 changes what a function of a userspace library answers in the tasks
-its policy labels select.
+its policy labels select, and ``java-pqc-tls``, a Java agent.
 
 Beyond the packages in this tree, third-party projects publish
 registries of upatches, which the `community page
@@ -260,6 +260,46 @@ with a Beefile that adds a tree entry, and takes it through a tree to
 the node and back (:ref:`testing-tls`).
 :doc:`/start/guides/post-quantum-tls` takes it through the same steps by
 hand on the test VM, with nginx.
+
+java-pqc-tls
+------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Item
+     - Content
+   * - Package
+     - ``java-pqc-tls``, from :src:`upatches/java-pqc-tls/Beefile`
+   * - upatch
+     - ``java-pqc-tls``, a Java upatch (``type = "java"``) built from
+       ``java-pqc-tls.jar`` by :src:`upatches/java-pqc-tls/build.sh`
+   * - Reaches
+     - the JVMs that start with its ``-javaagent`` option, see
+       :doc:`/upatches/write/java-agents`
+   * - Enforces
+     - the JVM's TLS offers and takes the hybrid ``X25519MLKEM768``
+       group; in ``strict`` mode, only hybrid groups and TLS 1.3
+   * - Tree entry
+     - none: the build fetches its libraries from Maven Central
+
+JDK 21.0.13.1 offers classical groups alone in TLS, and JDK 25.0.5.1
+also offers ``X25519MLKEM768``. On a JDK without it, the agent registers
+BouncyCastle's JSSE provider in the first place, rewrites the two
+``SSLContext.getInstance`` overloads that take a provider so that code
+pinning ``SunJSSE`` gets it too, and replaces the default
+``SSLContext``. BouncyCastle and ASM load through a class loader of
+their own, so they cannot clash with the application's copies.
+
+The agent decides the key exchange. It leaves certificates and the
+algorithms an application uses outside TLS as they are, and it does not
+reach a library with its own TLS, such as Netty on tcnative. A
+connection that is open at the load keeps its keys, so the JVM restarts
+to take the policy fully. The package's ``README.md`` gives the modes,
+the limits and the build, and ``test/run-tests.sh`` runs the agent
+against OpenSSL on one or several JDKs and reads the negotiated group
+from OpenSSL's side.
 
 Related
 -------

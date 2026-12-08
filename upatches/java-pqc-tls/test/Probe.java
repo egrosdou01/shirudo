@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 Authors of shirudo
+
+import com.sun.tools.attach.VirtualMachine;
+import java.lang.management.ManagementFactory;
+import java.net.URL;
+import java.security.Provider;
+import java.security.Security;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+
+/*
+ * A TLS client that reaches TLS the ways applications do, and says which
+ * provider served it. The key exchange is read off the server, which is
+ * OpenSSL: the JVM cannot tell it.
+ *
+ *   Probe <port> <mode> [agent.jar]
+ *
+ * default     HttpsURLConnection, on the JDK's default SSLContext, connected only
+ * tls         SSLContext.getInstance("TLS")
+ * pinned      SSLContext.getInstance("TLS", "SunJSSE")
+ * pinned-obj  SSLContext.getInstance("TLS", <the SunJSSE Provider>)
+ * late        a handshake, then the agent attached to this JVM, then a handshake
+ * retransform another agent, args[2], retransforms SSLContext, then a pinned handshake
+ * app-bc      the application brings its own BouncyCastle and registers BCJSSE
+ *
+ * It prints "RESULT <label> provider=... protocol=... cipher=..." for each
+ * handshake, or "RESULT <label> FAIL <exception>", and exits 1 on a failure.
+ */
+public final class Probe {
+	private static boolean failed;
+
+	private static void report(String label, String provider, SSLSocket s) {
+		System.out.println("RESULT " + label + " provider=" + provider + " protocol="
+				   + s.getSession().getProtocol() + " cipher=" + s.getSession().getCipherSuite());
+	}
+
+	private static void fail(String label, Throwable t) {
+		failed = true;
+		System.out.println("RESULT " + label + " FAIL " + t.getClass().getSimpleName() + ": " + t.getMessage());
+	}
+
+	private static void handshake(String label, SSLContext ctx, int port) {
+		try (SSLSocket s = (SSLSocket) ctx.getSocketFactory().createSocket("127.0.0.1", port)) {
+			s.startHandshake();
+			report(label, ctx.getProvider().getName(), s);
+		} catch (Exception e) {
+			fail(label, e);
+		}
+	}
+
+	private static SSLContext context(String protocol, Object provider) throws Exception {
+		SSLContext ctx;
+
+		if (provider == null)
+			ctx = SSLContext.getInstance(protocol);
+		else if (provider instanceof String)
+			ctx = SSLContext.getInstance(protocol, (String) provider);
+		else
+			ctx = SSLContext.getInstance(protocol, (Provider) provider);
+		ctx.init(null, null, null);
+		return ctx;
+	}
+
+	public static void main(String[] args) throws Exception {
+		int port = Integer.parseInt(args[0]);
+		String mode = args[1];
+
+		try {
+			switch (mode) {
+			case "default": {
+				HttpsURLConnection c = (HttpsURLConnection) new URL("https://localhost:" + port + "/").openConnection();
+
+				c.setConnectTimeout(5000);
+				c.setReadTimeout(5000);
+				c.connect();
+				System.out.println("RESULT default cipher=" + c.getCipherSuite() + " factory="
+						   + HttpsURLConnection.getDefaultSSLSocketFactory().getClass().getName());
+				c.disconnect();
+				break;
+			}
+			case "tls":
+				handshake("tls", context("TLS", null), port);
+				break;
+			case "pinned":
+				handshake("pinned", context("TLS", "SunJSSE"), port);
+				break;
+			case "pinned-obj":
+				handshake("pinned-obj", context("TLS", Security.getProvider("SunJSSE")), port);
+				break;
+			case "late": {
+				handshake("before", context("TLS", null), port);
+
+				String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
+				VirtualMachine vm = VirtualMachine.attach(pid);
+
+				vm.loadAgent(args[2]);
+				vm.detach();
+				handshake("after", context("TLS", null), port);
+				break;
+			}
+			case "retransform": {
+				String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
+				VirtualMachine vm = VirtualMachine.attach(pid);
+
+				vm.loadAgent(args[2]);
+				vm.detach();
+				handshake("retransform", context("TLS", "SunJSSE"), port);
+				break;
+			}
+			case "app-bc": {
+				/* The application's own BouncyCastle, from the class path. */
+				Provider bc = new org.bouncycastle.jce.provider.BouncyCastleProvider();
+				Provider jsse = new org.bouncycastle.jsse.provider.BouncyCastleJsseProvider(false, bc);
+				int added = Security.addProvider(jsse);
+
+				System.out.println("RESULT app-bc addProvider=" + added + " appLoader="
+						   + (jsse.getClass().getClassLoader() == Probe.class.getClassLoader())
+						   + " active=" + Security.getProviders()[0].getName()
+						   + " activeIsApp=" + (Security.getProviders()[0] == jsse));
+				handshake("app-bc", context("TLS", null), port);
+				break;
+			}
+			default:
+				throw new IllegalArgumentException("mode " + mode);
+			}
+		} catch (Exception e) {
+			fail(mode, e);
+		}
+		System.exit(failed ? 1 : 0);
+	}
+}

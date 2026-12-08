@@ -1,0 +1,151 @@
+# java-pqc-tls
+
+The `java-pqc-tls` package installs the `java-pqc-tls` Java upatch, an
+agent that gives the TLS of a JVM the hybrid ML-KEM key exchange
+`X25519MLKEM768` (FIPS 203 beside X25519), through BouncyCastle's JSSE
+provider. It is for JDKs whose own JSSE offers only classical groups.
+
+A TLS session whose key exchange rests on a curve alone can be recorded
+today and decrypted once a quantum computer breaks the curve. A group
+with ML-KEM closes that for the session keys. The `tls-pqc-kex` upatch
+does this for nginx and Apache httpd on OpenSSL; its probes never reach
+a JVM, and this agent does.
+
+Check the JDK first. In the tests below, JDK 25.0.5.1 negotiated
+`X25519MLKEM768` on its own and JDK 21.0.13.1 negotiated X25519. On a
+JDK that has the hybrid group, the agent adds the strict mode and the
+redirect of code that pins SunJSSE.
+
+## What it does
+
+When a JVM starts with the agent, or the agent is attached to it:
+
+1. It registers `BCJSSE`, BouncyCastle's JSSE provider, in the first
+   place. `SSLContext.getInstance("TLS")` and every caller that names no
+   provider get it.
+2. It rewrites `SSLContext.getInstance(String, String)` and
+   `getInstance(String, Provider)` in `java.base`. A caller that pins
+   `SunJSSE` by name or by object gets `BCJSSE` when that provider
+   implements the protocol. Every other provider is left alone. The
+   rewrite stays registered as a transformer, so another agent that
+   retransforms `SSLContext` does not undo it.
+3. It replaces the JDK's default `SSLContext`, which `HttpsURLConnection`
+   and the default socket factories use.
+
+BouncyCastle and ASM ride as nested jars that a private class loader
+reads, with the platform class loader as its parent, so they cannot
+clash with a copy of either in the application. A 1.5 KB helper rides on
+the bootstrap class path, because `java.base` calls it. The agent
+registers BCJSSE alone and not BouncyCastle's `BC` provider, so it takes
+no name the application may want.
+
+### Modes
+
+The system property `shirudo.pqctls.mode` selects the mode. Set it beside
+the agent, in `JAVA_TOOL_OPTIONS` or in a unit.
+
+| Mode | Behavior |
+|---|---|
+| `prefer` (default) | Hybrid groups first, classical groups when the peer has no hybrid. |
+| `strict` | Hybrid groups and TLS 1.3 only, through `jdk.tls.namedGroups`, `jdk.tls.client.protocols` and `jdk.tls.server.protocols`, each set only when the application has not set it. A peer without a hybrid group gets a `handshake_failure`. |
+
+A Java upatch gets no options of its own from shirudo, so the mode is a
+system property.
+
+The agent stops the JVM, or fails the attach, when the mode is another
+value, when a provider named `BCJSSE` is registered already, or when the
+rewrite of `SSLContext` fails. A JVM that cannot get the policy does not
+run without it.
+
+## Build
+
+The build needs a JDK of release 11 or newer on `PATH` and the jars that
+`libs.sha256` pins. `fetch-libs.sh` takes them from Maven Central and
+refuses any file whose SHA-256 differs, and `build.sh` checks the
+digests again:
+
+```sh
+upatches/java-pqc-tls/fetch-libs.sh
+upatches/java-pqc-tls/build.sh --jar-only
+upatches/java-pqc-tls/build.sh 0.1.0 --keys-dir <keys>
+```
+
+The second command writes `java-pqc-tls.jar`, 7.8 MB of the 16 MiB a
+`.upatch` may have. The third builds the package, `java-pqc-tls-0.1.0.bee`.
+The jar holds Java 8 bytecode and was run on JDK 21 and 25.
+
+The Beefile has no `[upatches.tree]` entry, so `tools/put-shields`
+leaves the package out: its build needs the network for the libraries.
+To roll the package out through a upatch tree, add an entry with a
+selector for the nodes that should have it, as
+`Documentation/start/guides/post-quantum-tls.rst` does for
+`tls-pqc-kex`.
+
+## Test
+
+`test/run-tests.sh` runs the agent against OpenSSL 3.5 or newer as the
+peer, on every JDK in `JDKS`, and delivers the agent through
+`JAVA_TOOL_OPTIONS=-javaagent` as shirudo does. The key exchange is read
+from OpenSSL's side, because a JVM cannot tell it:
+
+```sh
+JDKS="<jdk 21 home> <jdk 25 home>" upatches/java-pqc-tls/test/run-tests.sh
+```
+
+For each JDK it checks that:
+
+- all four ways to reach TLS (`HttpsURLConnection`,
+  `getInstance("TLS")`, pinned to `"SunJSSE"` by name, pinned by object)
+  negotiate `X25519MLKEM768` on BCJSSE;
+- `prefer` falls back to X25519 against a classical-only server, and
+  `strict` is refused by it with `handshake_failure`;
+- after an attach to a running JVM, the handshake before it keeps the
+  JDK's group and the one after it is hybrid;
+- the pin rewrite survives another agent that retransforms
+  `SSLContext`;
+- an application that registers its own BCJSSE gets `-1` and the agent's
+  provider stays first;
+- a JVM as the server, in `strict` mode, negotiates the hybrid group
+  with an OpenSSL client and refuses one that offers X25519 alone.
+
+All 32 cases passed on JDK 21.0.13.1 and 25.0.5.1 on macOS arm64, with
+BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.6.1. Not tested: Java 8, 11
+and 17, Linux, loading the package through shirudo, and any application
+framework.
+
+## Limits
+
+- It is a mitigation inside the application, not a boundary. Root, or
+  whoever starts the JVM, can start it without the agent.
+- It reaches the JVMs that a systemd user manager starts after the
+  upatch loads. System services, containers and logins without a user
+  manager need the `-javaagent` option in their own unit or command line
+  (`Documentation/upatches/write/java-agents.rst`).
+- An attach reaches new handshakes only. A connection that is open, and
+  a pooled one, keeps its keys: restart the JVM. An agent stays in a JVM
+  until it exits.
+- It covers JSSE. A library with its own TLS, such as Netty on tcnative,
+  Conscrypt or a JNI binding to OpenSSL, does not go through
+  `SSLContext` and is not changed.
+- It decides the key exchange. Certificates and their signatures stay as
+  they are, and so do RSA, ECDSA and ECDH that an application uses
+  outside TLS.
+- BouncyCastle's JSSE is not the JDK's. It reads the same trust store and
+  `jdk.tls.*` properties, but it ignores some `java.security` entries
+  and logs a warning for each on the first handshake, and it can choose
+  another cipher suite (the tests saw `TLS_CHACHA20_POLY1305_SHA256`). An
+  application that depends on SunJSSE internals, `SSLContextImpl` or
+  `sun.security.ssl`, does not work with it. Test the application.
+- The agent appends to the bootstrap class path, so the JVM prints
+  `Sharing is only supported for boot loader classes` once at start and
+  drops class data sharing for the application's classes.
+- It does not log which key exchange a connection used. The peer can
+  tell, as OpenSSL does in the tests, and so does `tls-pqc-kex` on the
+  server side.
+- The jar carries BouncyCastle 1.87. A BouncyCastle fix needs a new
+  upatch with a new payload under the name, and a restart of the JVMs.
+- `main` does not read `Shirudo-Agent-Version` or hand an agent options
+  yet. The manifest names version 1, as the pull requests that add
+  attach and the agent property require, and the agent ignores its
+  options and does not set the `shirudo.agent.<name>` property those
+  pull requests describe.

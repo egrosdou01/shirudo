@@ -1,0 +1,291 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Authors of shirudo
+#
+# upatches/java-pqc-tls/test/run-tests.sh -- test the java-pqc-tls agent
+# against OpenSSL as the peer, on one JDK or several.
+#
+#   upatches/java-pqc-tls/test/run-tests.sh
+#
+# OpenSSL prints the key exchange it negotiated, which a JVM cannot tell,
+# so every case reads it from OpenSSL's side. The agent reaches each JVM
+# the way shirudo delivers it, through JAVA_TOOL_OPTIONS=-javaagent.
+# Run build.sh --jar-only and fetch-libs.sh first. Needs keytool and nc.
+#
+#   JDKS     JAVA_HOME directories, space separated. Default: Homebrew's
+#            openjdk@21 and openjdk@25
+#   OPENSSL  an OpenSSL 3.5 or newer, the peer. Default: openssl
+#   JAR      the agent jar. Default: java-pqc-tls.jar of the package
+#   LIBS     the directory of the jars fetch-libs.sh fetched, which the
+#            test application takes its own BouncyCastle from
+#
+# Exit status: 0 when every case passes, 1 when one fails, 2 when the
+# test cannot run.
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+pkg=$(dirname "$here")
+jar=${JAR:-$pkg/java-pqc-tls.jar}
+libs=${LIBS:-$pkg/target/libs}
+openssl=${OPENSSL:-openssl}
+jdks=${JDKS:-"/opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk@25"}
+
+hybrid="Negotiated TLS1.3 group: X25519MLKEM768"
+pass=0
+nfail=0
+port=14600
+rc=0
+spid=
+work=
+
+cleanup() {
+	[ -z "$spid" ] || kill "$spid" 2>/dev/null || true
+	[ -z "$work" ] || rm -rf "$work" || true
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+die() {
+	printf 'run-tests: %s\n' "$1" >&2
+	exit 2
+}
+
+ok() {
+	pass=$((pass + 1))
+	printf '  ok   %s\n' "$*"
+}
+
+bad() {
+	nfail=$((nfail + 1))
+	printf '  FAIL %s\n' "$*"
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/pqctls-test.XXXXXX")
+
+[ -f "$jar" ] || die "no agent jar at $jar: run build.sh --jar-only"
+"$openssl" list -kem-algorithms 2>/dev/null | grep -qi mlkem ||
+	die "$openssl has no ML-KEM: need OpenSSL 3.5 or newer"
+command -v nc >/dev/null || die "nc not found"
+
+# A self-signed certificate for the OpenSSL server, a key store for the
+# JVM server, and a trust store for the JVM clients.
+"$openssl" req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 2 \
+	-subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 2>/dev/null ||
+	die "cannot make a certificate"
+"$openssl" pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/server.p12" \
+	-passout pass:changeit 2>/dev/null || die "cannot make a key store"
+
+first=
+for jdk in $jdks; do
+	first=${first:-$jdk}
+done
+[ -n "$first" ] || die "JDKS names no JDK"
+"$first/bin/keytool" -importcert -noprompt -alias t -file "$work/cert.pem" -keystore "$work/trust.p12" \
+	-storetype PKCS12 -storepass changeit >/dev/null 2>&1 || die "cannot make a trust store"
+
+appcp="$libs/bcprov-jdk18on-1.87.jar:$libs/bcutil-jdk18on-1.87.jar:$libs/bctls-jdk18on-1.87.jar"
+mkdir -p "$work/cls"
+"$first/bin/javac" --release 11 -cp "$appcp" -d "$work/cls" "$here/Probe.java" "$here/ServerProbe.java" \
+	"$here/Retransformer.java" || die "cannot compile the test programs; run fetch-libs.sh"
+printf 'Agent-Class: Retransformer\nCan-Retransform-Classes: true\n' >"$work/retransformer.mf"
+"$first/bin/jar" cfm "$work/retransformer.jar" "$work/retransformer.mf" -C "$work/cls" Retransformer.class ||
+	die "cannot build the second agent"
+
+# serve <groups> <connections>: an OpenSSL server that serves that many
+# connections and exits, which flushes the log we read. The readiness
+# check below is one connection more.
+serve() {
+	port=$((port + 1))
+	"$openssl" s_server -accept "$port" -cert "$work/cert.pem" -key "$work/key.pem" -groups "$1" \
+		-naccept "$(($2 + 1))" -brief -rev >"$work/server.log" 2>&1 </dev/null &
+	spid=$!
+	i=0
+	while ! nc -z 127.0.0.1 "$port" 2>/dev/null; do
+		i=$((i + 1))
+		[ $i -lt 50 ] || break
+		sleep 0.1
+	done
+}
+
+# reap: wait for the server to exit by itself, then give up on it.
+reap() {
+	i=0
+	while kill -0 "$spid" 2>/dev/null; do
+		i=$((i + 1))
+		if [ $i -ge 30 ]; then
+			kill "$spid" 2>/dev/null || true
+			break
+		fi
+		sleep 0.1
+	done
+	wait "$spid" 2>/dev/null || true
+	spid=
+}
+
+# probe <jdk> <tool-options> <mode> [args]: the client. Its output is in
+# $work/probe.out and $work/probe.err, its exit status in rc.
+probe() {
+	jdk=$1
+	opts=$2
+	mode=$3
+	shift 3
+	rc=0
+	JAVA_TOOL_OPTIONS=$opts "$jdk/bin/java" \
+		-Djavax.net.ssl.trustStore="$work/trust.p12" -Djavax.net.ssl.trustStoreType=PKCS12 \
+		-Djavax.net.ssl.trustStorePassword=changeit -Djdk.attach.allowAttachSelf=true \
+		-cp "$work/cls:$appcp" Probe "$port" "$mode" "$@" >"$work/probe.out" 2>"$work/probe.err" || rc=$?
+}
+
+# The key exchange of the n-th handshake the server saw.
+peer_key() {
+	grep 'Peer Temp Key' "$work/server.log" | sed -n "${1}p" | sed 's/Peer Temp Key: //'
+}
+
+for jdk in $jdks; do
+	ver=$("$jdk/bin/java" -version 2>&1 | sed -n '1s/.*"\(.*\)".*/\1/p')
+	printf '== JDK %s (%s)\n' "$ver" "$jdk"
+	agent="-javaagent:$jar"
+	strict="-javaagent:$jar -Dshirudo.pqctls.mode=strict"
+
+	# 1. Without the agent: what this JDK does by itself.
+	serve X25519MLKEM768:X25519 1
+	probe "$jdk" "" tls
+	reap
+	base=$(peer_key 1)
+	printf '  info baseline, no agent: provider %s, key exchange %s\n' \
+		"$(sed -n 's/.*provider=\([A-Za-z]*\).*/\1/p' "$work/probe.out")" "$base"
+
+	# 2. With the agent, every way to reach TLS ends on BCJSSE and the hybrid group.
+	for mode in default tls pinned pinned-obj; do
+		serve X25519MLKEM768:X25519 1
+		probe "$jdk" "$agent" "$mode"
+		reap
+		k=$(peer_key 1)
+		if [ "$rc" -eq 0 ] && [ "$k" = X25519MLKEM768 ]; then
+			ok "agent, $mode: X25519MLKEM768"
+		else
+			bad "agent, $mode: rc=$rc key exchange '$k' $(tr '\n' ' ' <"$work/probe.out")"
+		fi
+		case $mode in
+		tls|pinned|pinned-obj)
+			if grep -q 'provider=BCJSSE' "$work/probe.out"; then
+				ok "agent, $mode: served by BCJSSE"
+			else
+				bad "agent, $mode: not BCJSSE: $(cat "$work/probe.out")"
+			fi
+			;;
+		default)
+			if grep -q 'factory=org.bouncycastle' "$work/probe.out"; then
+				ok "agent, default: HttpsURLConnection uses BC's socket factory"
+			else
+				bad "agent, default: $(cat "$work/probe.out")"
+			fi
+			;;
+		esac
+	done
+
+	# 3. Prefer mode keeps working against a peer with no hybrid group.
+	serve X25519 1
+	probe "$jdk" "$agent" tls
+	reap
+	k=$(peer_key 1)
+	case $k in
+	X25519*)
+		if [ "$rc" -eq 0 ]; then
+			ok "prefer, classical-only server: falls back to $k"
+		else
+			bad "prefer fallback rc=$rc"
+		fi
+		;;
+	*)
+		bad "prefer, classical-only server: key exchange '$k'"
+		;;
+	esac
+
+	# 4. Strict mode refuses it, and still takes a hybrid server.
+	serve X25519 1
+	probe "$jdk" "$strict" tls
+	reap
+	if [ "$rc" -ne 0 ] && grep -q FAIL "$work/probe.out"; then
+		ok "strict, classical-only server: refused"
+	else
+		bad "strict, classical-only server: rc=$rc $(cat "$work/probe.out")"
+	fi
+	serve X25519MLKEM768 1
+	probe "$jdk" "$strict" pinned
+	reap
+	if [ "$rc" -eq 0 ] && [ "$(peer_key 1)" = X25519MLKEM768 ]; then
+		ok "strict, hybrid-only server, pinned to SunJSSE: X25519MLKEM768"
+	else
+		bad "strict, hybrid-only server: rc=$rc key '$(peer_key 1)' $(cat "$work/probe.out")"
+	fi
+
+	# 5. Attach to a JVM that runs: new handshakes change, the earlier one did not.
+	serve X25519MLKEM768:X25519 2
+	probe "$jdk" "" late "$jar"
+	reap
+	b=$(peer_key 1)
+	a=$(peer_key 2)
+	if [ "$rc" -eq 0 ] && [ "$b" = "$base" ] && [ "$a" = X25519MLKEM768 ] &&
+	   grep -q 'after provider=BCJSSE' "$work/probe.out"; then
+		ok "late attach: $b before, $a after, provider BCJSSE"
+	else
+		bad "late attach: rc=$rc before '$b' after '$a' $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
+
+	# 6. Another agent retransforms SSLContext: the pin rewrite must survive it.
+	serve X25519MLKEM768:X25519 1
+	probe "$jdk" "$agent" retransform "$work/retransformer.jar"
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'retransform provider=BCJSSE' "$work/probe.out" &&
+	   [ "$(peer_key 1)" = X25519MLKEM768 ]; then
+		ok "another agent retransforms SSLContext: pin still on BCJSSE"
+	else
+		bad "retransform: rc=$rc key '$(peer_key 1)' $(tr '\n' ' ' <"$work/probe.out")"
+	fi
+
+	# 7. An application with its own BouncyCastle on the class path is left alone.
+	serve X25519MLKEM768:X25519 1
+	probe "$jdk" "$agent" app-bc
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'activeIsApp=false' "$work/probe.out" &&
+	   grep -q 'addProvider=-1' "$work/probe.out" && [ "$(peer_key 1)" = X25519MLKEM768 ]; then
+		ok "app registers its own BCJSSE: refused, the agent's stays first, handshake stays hybrid"
+	else
+		bad "app-bc: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
+	fi
+
+	# 8. A JVM as the server: OpenSSL is the client.
+	for want in X25519MLKEM768 X25519; do
+		port=$((port + 1))
+		JAVA_TOOL_OPTIONS=$strict "$jdk/bin/java" -cp "$work/cls:$appcp" ServerProbe "$port" "$work/server.p12" \
+			>"$work/jserver.out" 2>"$work/jserver.err" &
+		spid=$!
+		i=0
+		until grep -q READY "$work/jserver.out" 2>/dev/null; do
+			i=$((i + 1))
+			[ $i -lt 100 ] || break
+			sleep 0.1
+		done
+		"$openssl" s_client -connect "127.0.0.1:$port" -groups "$want" -brief </dev/null \
+			>"$work/client.out" 2>&1 || true
+		reap
+		if [ "$want" = X25519MLKEM768 ]; then
+			if grep -q "$hybrid" "$work/client.out" && grep -q 'SERVED provider=BCJSSE' "$work/jserver.out"; then
+				ok "JVM server, strict, client offers hybrid: $want"
+			else
+				bad "JVM server, hybrid client: $(tr '\n' ' ' <"$work/jserver.out") $(tail -3 "$work/client.out" | tr '\n' ' ')"
+			fi
+		else
+			if grep -q 'SERVED FAIL' "$work/jserver.out" && ! grep -q 'CONNECTION ESTABLISHED' "$work/client.out"; then
+				ok "JVM server, strict, client offers only X25519: refused"
+			else
+				bad "JVM server, classical client: $(tr '\n' ' ' <"$work/jserver.out") $(tail -3 "$work/client.out" | tr '\n' ' ')"
+			fi
+		fi
+	done
+done
+
+printf '\n%s passed, %s failed\n' "$pass" "$nfail"
+[ "$nfail" -eq 0 ]
