@@ -29,7 +29,8 @@ Usage
                           (--expect-config-pcr=<pcr> | --expect-config-nvpcr=<name>)]
                          [--expect-pcr=<pcr>=<value>]...
                          [--expect-bind-pcr=<pcr>=<value>]...
-                         [--strict-anchor] [--require-initrd] [--json]
+                         [--strict-anchor] [--require-initrd]
+                         [--require-p384-ek] [--json]
 
 Every option takes its value after ``=`` or as the next argument. On a
 host where enforcement is up the image gate refuses ``--cert``. Run
@@ -49,8 +50,10 @@ checks:
   SHA-384, restricted, fixed to its TPM, its name matching its public
   area and, with ``--ak-name``, the pinned name
 - the endorsement key: its name and the TCG template of its type, and
-  with ``--ek-name`` the pinned name. With ``--expect-credential``,
-  the credential the target recovered
+  with ``--ek-name`` the pinned name. A key on RSA-2048 gets a note,
+  and with ``--require-p384-ek`` it fails, as does evidence without an
+  endorsement key. With ``--expect-credential``, the credential the
+  target recovered
 - the quote and the register certification: signed by the attestation key
   as an endorsement primary, covering the listed PCRs and index, of one
   TPM boot with the same reset and restart counts, with each register
@@ -153,6 +156,9 @@ Options
    * - ``--require-initrd``
      - none
      - Fail unless ``init`` bound the register from the initrd.
+   * - ``--require-p384-ek``
+     - none
+     - Fail unless the endorsement key is on P-384.
 
 Exit status
 -----------
@@ -190,6 +196,7 @@ attestation key pinned:
      OK    attestation key: the pinned key
      OK    endorsement key: name matches its public area
      OK    endorsement key: TCG high-range P-384 template under the endorsement policy
+     OK    endorsement key: on P-384
      OK    quote: ECDSA signature by the attestation key
      OK    quote: signed by the key as an endorsement primary
      OK    quote: carries the nonce

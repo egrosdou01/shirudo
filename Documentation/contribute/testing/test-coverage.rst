@@ -411,8 +411,9 @@ signed config image.
      - The initrd's pending record and its adoption
    * - ``t4003-register``
      - Register lifecycle before ``init``, binding, ``attest``,
-       ``verify``, ``predict`` and ``challenge``, a TPM reset. Runs in
-       the register VM
+       ``verify``, ``predict`` and ``challenge``, a TPM reset, the note
+       on an endorsement key that is not on P-384 and its refusal with
+       ``--require-p384-ek``. Runs in the register VM
    * - ``t4004-config-attest``
      - Config activation in the evidence and its verification. Tests both PCR
        and NvPCR configurations, the qualifying data of the TPM signatures

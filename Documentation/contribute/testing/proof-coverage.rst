@@ -795,6 +795,11 @@ Attestation, event logs, and TPM
      - A list is accepted exactly when it is decimal PCRs 0 to 23 apart
        by single commas, into the mask of those PCRs; a value exactly
        after a PCR to 23 and an equals sign
+   * - ``attest-ek-name``
+     - ``attest_parse_ek_name()``
+     - Lengths 0, 66 to 70 and 98 to 102
+     - Accepted exactly when the string is 68 or 100 hex digits, into
+       the 34 or 50 bytes they spell
    * - ``attest-name-digest``
      - ``attest_parse_name_digest()``
      - Lengths 64 to 70

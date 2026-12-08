@@ -101,6 +101,7 @@ Challenge the attestation key
         OK    attestation key: the pinned key
         OK    endorsement key: name matches its public area
         OK    endorsement key: TCG high-range P-384 template under the endorsement policy
+        OK    endorsement key: on P-384
         OK    endorsement certificate: describes the endorsement key
         NOTE  endorsement certificate: not checked against an issuer bundle (--ek-ca)
       challenge: .../vms/quickstart/result/challenge.json
@@ -178,6 +179,7 @@ Verify the enrollment
         OK    attestation key: the pinned key
         OK    endorsement key: name matches its public area
         OK    endorsement key: TCG high-range P-384 template under the endorsement policy
+        OK    endorsement key: on P-384
         OK    endorsement key: the pinned key
         OK    attestation key: activated the credential made for it under the endorsement key
       ...

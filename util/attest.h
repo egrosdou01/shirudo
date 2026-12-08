@@ -68,6 +68,7 @@ struct attest_challenge_policy {
 	const __u8	*ek_name;	/* pinned endorsement key, or NULL */
 	size_t		ek_name_len;
 	bool		trust_presented; /* accept an unvouched endorsement key */
+	bool		require_p384_ek; /* refuse a key that is not on P-384 */
 };
 
 int attest_challenge_make(const char *evidence, size_t len,
@@ -94,6 +95,7 @@ struct attest_expect {
 	bool		have_ek_name;
 	__u8		ek_name[TPM_EK_NAME_LEN];
 	size_t		ek_name_len;
+	bool		require_p384_ek; /* fail on a key that is not on P-384 */
 	bool		require_initrd;	/* the binding must be the initrd's */
 	__u32		bind_expect_mask;	/* PCR values at binding time */
 	__u8		bind_values[24][32];
@@ -113,6 +115,12 @@ int attest_verify(const char *evidence, size_t len,
 		  const struct attest_expect *expect,
 		  char *report, size_t report_cap);
 
+/*
+ * An endorsement key's name in hex: TPM_NAME_LEN bytes, or
+ * TPM_EK_NAME_LEN for a key on P-384. 0 or -EINVAL.
+ */
+int attest_parse_ek_name(const char *hex, __u8 name[TPM_EK_NAME_LEN],
+			 size_t *len) __must_check;
 /* --pcrs: PCRs 0 to 23 apart by commas, into a mask. 0 or -EINVAL. */
 int attest_parse_pcrs(const char *list, __u32 *mask);
 /* "<pcr>=<value>": the PCR, below 24, and where its value starts. */

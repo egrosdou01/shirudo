@@ -1160,10 +1160,34 @@ static bool ek_template_matches(const struct tpm_public *pub, bool rsa)
 	return rsa ? ek_template_rsa2048(pub) : ek_template_p384(pub);
 }
 
+/*
+ * P-384 is the strongest endorsement key a TPM has for shirudo. One on
+ * RSA-2048 passes with a note unless the operator requires P-384.
+ */
+static void say_ek_strength(struct reporter *rep, const struct tpm_public *pub,
+			    bool require_p384)
+{
+	if (pub->type == TPM_ALG_ECC)
+		say(rep, true, "endorsement key: on P-384");
+	else if (require_p384)
+		say(rep, false, "endorsement key: on RSA-2048, not on P-384");
+	else
+		note(rep, "endorsement key: on RSA-2048, not on P-384 (--require-p384-ek)");
+}
+
 static bool ek_name_is(const __u8 *name, size_t len, const __u8 *want,
 		       size_t want_len)
 {
 	return len == want_len && !memneq_explicit(name, want, len);
+}
+
+int attest_parse_ek_name(const char *hex, __u8 name[TPM_EK_NAME_LEN],
+			 size_t *len)
+{
+	if (hex_decode_max(hex, name, TPM_EK_NAME_LEN, len) ||
+	    (*len != TPM_NAME_LEN && *len != TPM_EK_NAME_LEN))
+		return -EINVAL;
+	return 0;
 }
 
 static int verify_ek(struct verify *v)
@@ -1182,8 +1206,7 @@ static int verify_ek(struct verify *v)
 
 		if (hex_decode_max(p->ek_public_hex, ek_public,
 				   sizeof(ek_public), &ek_public_len) ||
-		    hex_decode_max(p->ek_name_hex, ek_name, sizeof(ek_name),
-				   &ek_name_len))
+		    attest_parse_ek_name(p->ek_name_hex, ek_name, &ek_name_len))
 			return -EINVAL;
 		rsa = !strcmp(p->ek_type, "rsa");
 		parsed = tpm_public_parse(ek_public, ek_public_len,
@@ -1195,6 +1218,10 @@ static int verify_ek(struct verify *v)
 		    "endorsement key: name matches its public area");
 		say(rep, parsed && ek_template_matches(&ek_pub, rsa), "%s",
 		    ek_template_line(rsa));
+		if (parsed)
+			say_ek_strength(rep, &ek_pub, expect->require_p384_ek);
+	} else if (expect->require_p384_ek) {
+		say(rep, false, "no endorsement key in the evidence");
 	} else {
 		note(rep, "no endorsement key in the evidence");
 	}
@@ -1869,8 +1896,7 @@ int attest_challenge_make(const char *evidence, size_t len,
 	    hex_decode(ak_hex, ak_name, TPM_NAME_LEN) ||
 	    hex_decode_max(ek_public_hex, ek_public, sizeof(ek_public),
 			   &ek_public_len) ||
-	    hex_decode_max(ek_name_hex, ek_name, sizeof(ek_name),
-			   &ek_name_len))
+	    attest_parse_ek_name(ek_name_hex, ek_name, &ek_name_len))
 		goto out;
 	rsa = !strcmp(ek_type, "rsa");
 	if ((!rsa && strcmp(ek_type, EK_TYPE)) ||
@@ -1896,6 +1922,7 @@ int attest_challenge_make(const char *evidence, size_t len,
 	    ek_name_is(computed, computed_len, ek_name, ek_name_len),
 	    "endorsement key: name matches its public area");
 	say(&rep, ek_template_matches(&pub, rsa), "%s", ek_template_line(rsa));
+	say_ek_strength(&rep, &pub, pol->require_p384_ek);
 	if (top[2].seen) {
 		der = xmalloc(EK_CERT_MAX);
 		if (!der) {

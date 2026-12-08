@@ -87,6 +87,7 @@ enum verify_opt {
 	VERIFY_EK_NAME,
 	VERIFY_EXPECT_BIND_PCR,
 	VERIFY_REQUIRE_INITRD,
+	VERIFY_REQUIRE_P384_EK,
 };
 
 static const struct opt_spec verify_opts[] = {
@@ -128,6 +129,8 @@ static const struct opt_spec verify_opts[] = {
 		"a PCR value the register was bound under (repeatable)" },
 	[VERIFY_REQUIRE_INITRD] = { "--require-initrd", 0, 0, NULL,
 		"fail unless init bound the register from the initrd" },
+	[VERIFY_REQUIRE_P384_EK] = { "--require-p384-ek", 0, 0, NULL,
+		"fail unless the endorsement key is on P-384" },
 };
 
 enum challenge_opt {
@@ -136,6 +139,7 @@ enum challenge_opt {
 	CHALLENGE_EK_CA,
 	CHALLENGE_EK_NAME,
 	CHALLENGE_TRUST_PRESENTED_EK,
+	CHALLENGE_REQUIRE_P384_EK,
 	CHALLENGE_OUTPUT,
 };
 
@@ -150,6 +154,8 @@ static const struct opt_spec challenge_opts[] = {
 		"an endorsement key name known out of band" },
 	[CHALLENGE_TRUST_PRESENTED_EK] = { "--trust-presented-ek", 0, 0, NULL,
 		"accept an endorsement key nothing vouches for" },
+	[CHALLENGE_REQUIRE_P384_EK] = { "--require-p384-ek", 0, 0, NULL,
+		"refuse an endorsement key that is not on P-384" },
 	[CHALLENGE_OUTPUT] = { "--output", 'o', 0, "<path>",
 		"write the challenge there (0600)" },
 };
@@ -212,17 +218,6 @@ static const struct help attest_help = {
 	.sections   = attest_help_sections,
 	.n_sections = ARRAY_SIZE(attest_help_sections),
 };
-
-/* An endorsement key name: SHA-384 for a P-384 key, SHA-256 for RSA. */
-static int parse_ek_name(const char *hex, __u8 out[TPM_EK_NAME_LEN],
-			 size_t *len)
-{
-	*len = strlen(hex) / 2;
-	if ((*len != TPM_EK_NAME_LEN && *len != TPM_NAME_LEN) ||
-	    hex_decode(hex, out, *len))
-		return -EINVAL;
-	return 0;
-}
 
 static int parse_hex32(const char *what, const char *hex, __u8 out[32])
 {
@@ -745,9 +740,10 @@ static int cmd_attest_verify(int argc, const char **argv)
 			x.have_credential = true;
 			break;
 		case VERIFY_EK_NAME:
-			if (parse_ek_name(p.value, x.ek_name, &x.ek_name_len)) {
+			if (attest_parse_ek_name(p.value, x.ek_name,
+						 &x.ek_name_len)) {
 				opt_usage(&p, "--ek-name must be %d or %d hex characters",
-					  2 * TPM_EK_NAME_LEN, 2 * TPM_NAME_LEN);
+					  2 * TPM_NAME_LEN, 2 * TPM_EK_NAME_LEN);
 				goto out;
 			}
 			x.have_ek_name = true;
@@ -769,6 +765,9 @@ static int cmd_attest_verify(int argc, const char **argv)
 		}
 		case VERIFY_REQUIRE_INITRD:
 			x.require_initrd = true;
+			break;
+		case VERIFY_REQUIRE_P384_EK:
+			x.require_p384_ek = true;
 			break;
 		case OPT_ARG:
 			opt_usage(&p, "unexpected argument '%s'", p.value);
@@ -883,15 +882,19 @@ static int cmd_attest_challenge(int argc, const char **argv)
 			pol.ak_name = ak_name;
 			break;
 		case CHALLENGE_EK_NAME:
-			if (parse_ek_name(p.value, ek_name, &pol.ek_name_len)) {
+			if (attest_parse_ek_name(p.value, ek_name,
+						 &pol.ek_name_len)) {
 				opt_usage(&p, "--ek-name must be %d or %d hex characters",
-					  2 * TPM_EK_NAME_LEN, 2 * TPM_NAME_LEN);
+					  2 * TPM_NAME_LEN, 2 * TPM_EK_NAME_LEN);
 				goto out;
 			}
 			pol.ek_name = ek_name;
 			break;
 		case CHALLENGE_TRUST_PRESENTED_EK:
 			pol.trust_presented = true;
+			break;
+		case CHALLENGE_REQUIRE_P384_EK:
+			pol.require_p384_ek = true;
 			break;
 		case CHALLENGE_OUTPUT:
 			out_path = p.value;

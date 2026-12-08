@@ -22,7 +22,7 @@ Usage
 
    shirudo attest challenge --evidence=<evidence> (-o <challenge> | --output=<challenge>)
                             (--ek-ca=<bundle> | --ek-name=<name> | --trust-presented-ek)
-                            [--ak-name=<name>]
+                            [--ak-name=<name>] [--require-p384-ek]
 
 Every option takes its value after ``=`` or as the next argument, and
 ``-o`` is ``--output``.
@@ -38,7 +38,9 @@ to the target's endorsement key:
    ``--ek-name`` the endorsement key.
 #. It checks that the endorsement key's name matches its public area and
    that the key has the TCG template of its type under the endorsement
-   policy: the high-range P-384 one, or the default RSA-2048 one.
+   policy: the high-range P-384 one, or the default RSA-2048 one. For
+   a key on RSA-2048 the report carries a note, and with
+   ``--require-p384-ek`` the check fails.
 #. It decides whether to trust the endorsement key:
 
    - With ``--ek-ca``, the endorsement certificate in the evidence must
@@ -88,6 +90,9 @@ Options
    * - ``--trust-presented-ek``
      - none
      - Accept an endorsement key that nothing vouches for.
+   * - ``--require-p384-ek``
+     - none
+     - Refuse an endorsement key that is not on P-384.
 
 Exit status
 -----------

@@ -89,6 +89,11 @@ document passes, as `A verify that pins nothing`_ shows.
    * - ``--ek-name=<ek-name>``
      - Optional. The endorsement key in the evidence is the enrolled
        one.
+   * - ``--require-p384-ek``
+     - Optional. The endorsement key in the evidence is on P-384.
+       Without it, verify notes a key on RSA-2048 and passes. Use it
+       for targets whose TPM has the key on P-384, so that a target
+       cannot answer with the weaker one.
    * - ``--expect-credential=<credential>``
      - At enrollment. The attestation key activated the credential you
        made for it under the endorsement key. Needs ``--ak-name``.
@@ -203,9 +208,12 @@ nonce, and a challenge in between.
    as virtual TPMs usually are, needs ``--ek-name=<ek-name>`` from an
    inventory you trust instead. ``--trust-presented-ek`` waives the
    check and proves only that the same TPM answers each time. The
-   command prints its checks, then ``challenge: challenge.json`` and
-   ``credential: <credential>``. Keep the credential on the operator
-   host.
+   report says whether the endorsement key is on P-384. A target
+   presents that key unless the TPM's only endorsement certificate is
+   for a key on RSA-2048; add ``--require-p384-ek`` to make no
+   challenge for such a key. The command prints its checks, then
+   ``challenge: challenge.json`` and ``credential: <credential>``. Keep
+   the credential on the operator host.
 
 5. Copy ``challenge.json`` to the target and answer it, with a new
    nonce:
@@ -483,6 +491,7 @@ verified with ``--ak-name`` and ``--expect-chain`` only:
      OK    attestation key: the pinned key
      OK    endorsement key: name matches its public area
      OK    endorsement key: TCG high-range P-384 template under the endorsement policy
+     OK    endorsement key: on P-384
      OK    quote: ECDSA signature by the attestation key
      OK    quote: signed by the key as an endorsement primary
      OK    quote: carries the expected challenge

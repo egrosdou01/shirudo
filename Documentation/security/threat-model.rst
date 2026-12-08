@@ -1839,14 +1839,16 @@ R9 Classical pieces
    attestation key is ECDSA P-384, because TPM chips in deployed
    machines sign with nothing post-quantum, the NV writer's
    authorization is RSA-3072, and credential activation uses the
-   P-384 or the RSA-2048 endorsement key. The evidence is therefore
-   classical even though the artifacts it describes are not. An
-   adversary that computes the private attestation key from its public
-   part can sign evidence for a state the target is not in (G5). An
-   adversary that forges a WebPKI certificate can impersonate a
-   registry or a collector. It receives the credentials a target sends
-   and can do what R8 and R17 describe, but it cannot make a target
-   accept an artifact.
+   P-384 or the RSA-2048 endorsement key. The target chooses the key
+   it presents, so only a verifier that pins the name of the key on
+   P-384 or passes ``--require-p384-ek`` refuses the one on RSA-2048.
+   The evidence is therefore classical even though the artifacts it
+   describes are not. An adversary that computes the private
+   attestation key from its public part can sign evidence for a state
+   the target is not in (G5). An adversary that forges a WebPKI
+   certificate can impersonate a registry or a collector. It receives
+   the credentials a target sends and can do what R8 and R17 describe,
+   but it cannot make a target accept an artifact.
 
 R10 Endorsement key trust
    Credential activation ties the attestation key to the endorsement

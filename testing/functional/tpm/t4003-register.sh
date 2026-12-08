@@ -146,6 +146,20 @@ test_expect_success 'evidence verifies against the pinned key, the binding and t
 	! grep -q "^  FAIL" "$WORK/report"
 '
 
+test_expect_success 'verify passes an endorsement key on P-384, with --require-p384-ek too' '
+	nonce=0102030405060708090a0b0c0d0e0f10 &&
+	value=$(./$R read | field value) &&
+	grep -qx "  OK    endorsement key: on P-384" "$WORK/report" &&
+	$S attest verify --evidence="$WORK/evidence.json" --nonce=$nonce \
+		--ak-name="$(cat "$WORK/ak")" --ek-name="$(cat "$WORK/ek")" \
+		--expect-chain="$value" --strict-anchor --require-initrd \
+		--expect-bind-pcr=9=$Z --expect-bind-pcr=11=$PHASE \
+		--require-p384-ek >"$WORK/report-required" &&
+	grep -qx "  OK    endorsement key: on P-384" "$WORK/report-required" &&
+	! grep -q "not on P-384" "$WORK/report-required" &&
+	grep -qx "verdict: ok" "$WORK/report-required"
+'
+
 test_expect_success 'verify computes the state from cert and set, flags runtime events' '
 	nonce=0102030405060708090a0b0c0d0e0f10 &&
 	$S attest verify --evidence="$WORK/evidence.json" --nonce=$nonce \
@@ -336,6 +350,55 @@ test_expect_success 'an RSA endorsement key protects and activates the challenge
 	nonce=1314 &&
 	./$R evidence $nonce "$WORK/challenge-rsa.json" >"$WORK/evidence-rsa.json" &&
 	[ "$(py "import json; d=json.load(open(\"$WORK/evidence-rsa.json\")); print(d[\"ek\"][\"type\"], d[\"credential\"][\"value\"])")" = "rsa $(cat "$WORK/credential-rsa")" ]
+'
+
+test_expect_success 'verify notes an endorsement key that is not on P-384, and fails it on request' '
+	nonce=1314 &&
+	value=$(./$R read | field value) &&
+	ek=$(py "import json; print(json.load(open(\"$WORK/evidence-rsa.json\"))[\"ek\"][\"name\"])") &&
+	$S attest verify --evidence="$WORK/evidence-rsa.json" --nonce=$nonce \
+		--ak-name="$(cat "$WORK/ak")" --ek-name="$ek" \
+		--expect-chain="$value" --strict-anchor --require-initrd \
+		--expect-bind-pcr=9=$Z --expect-bind-pcr=11=$PHASE \
+		>"$WORK/report-rsa" &&
+	grep -qx "  NOTE  endorsement key: on RSA-2048, not on P-384 (--require-p384-ek)" "$WORK/report-rsa" &&
+	grep -qx "verdict: ok" "$WORK/report-rsa" &&
+	! $S attest verify --evidence="$WORK/evidence-rsa.json" --nonce=$nonce \
+		--ak-name="$(cat "$WORK/ak")" --ek-name="$ek" \
+		--expect-chain="$value" --strict-anchor --require-initrd \
+		--expect-bind-pcr=9=$Z --expect-bind-pcr=11=$PHASE \
+		--require-p384-ek >"$WORK/report-rsa-required" &&
+	grep -qx "  FAIL  endorsement key: on RSA-2048, not on P-384" "$WORK/report-rsa-required" &&
+	[ "$(grep -c "^  FAIL" "$WORK/report-rsa-required")" = 1 ] &&
+	grep -qx "verdict: fail" "$WORK/report-rsa-required"
+'
+
+test_expect_success 'a challenge notes an endorsement key that is not on P-384, and refuses it on request' '
+	$S attest challenge --evidence="$WORK/rsa.json" --trust-presented-ek \
+		--output="$WORK/challenge-noted.json" >"$WORK/noted.out" &&
+	grep -qx "  NOTE  endorsement key: on RSA-2048, not on P-384 (--require-p384-ek)" "$WORK/noted.out" &&
+	! $S attest challenge --evidence="$WORK/rsa.json" --trust-presented-ek \
+		--require-p384-ek --output="$WORK/challenge-required.json" \
+		>"$WORK/required.out" &&
+	grep -qx "  FAIL  endorsement key: on RSA-2048, not on P-384" "$WORK/required.out" &&
+	grep -qx "verdict: fail" "$WORK/required.out" &&
+	[ ! -e "$WORK/challenge-required.json" ]
+'
+
+test_expect_success 'an endorsement key name is 68 or 100 hex characters' '
+	for name in 000b "000b$(py "print(\"00\"*33)")" "000c$(py "print(\"00\"*47)")"; do
+		$S attest challenge --evidence="$WORK/evidence.json" \
+			--ek-name="$name" --output="$WORK/challenge-usage.json" \
+			2>"$WORK/usage.err"; rc=$?
+		[ "$rc" = 2 ] &&
+		grep -q "ek-name must be 68 or 100 hex characters" "$WORK/usage.err" ||
+			exit 1
+	done &&
+	! $S attest challenge --evidence="$WORK/evidence.json" \
+		--ek-name="000c$(py "print(\"00\"*48)")" \
+		--output="$WORK/challenge-usage.json" >"$WORK/usage.out" &&
+	grep -q "^  FAIL  endorsement key: the pinned key" "$WORK/usage.out" &&
+	[ ! -e "$WORK/challenge-usage.json" ]
 '
 
 test_expect_success 'challenge refuses a key that is not an endorsement key' '

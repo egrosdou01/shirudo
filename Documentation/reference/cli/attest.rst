@@ -56,7 +56,8 @@ templates below, so one TPM always yields the same keys and names. A
 builder that creates them from the same templates in the same TPM reads
 the names the evidence will carry. The endorsement key is the P-384 one,
 or the RSA one when the TPM holds only an RSA endorsement certificate;
-a TPM's P-256 endorsement key is not used.
+a TPM's P-256 endorsement key is not used. ``--require-p384-ek`` of
+``attest verify`` and ``attest challenge`` refuses the RSA one.
 
 .. list-table::
    :header-rows: 1

@@ -14,6 +14,7 @@ hex			--unwind 12
 io-lines		--unwind 10
 io-append	--unwind 12 LEN=0-6
 attest-pcrs		--unwind 9
+attest-ek-name		--unwind 104 LEN=0,66-70,98-102
 attest-name-digest	--unwind 72 LEN=64-70
 attest-name-digest-long	--unwind 72 --unwindset any_spec.0:323,harness.0:323,harness.1:323,strnlen.0:323,strchr.0:323,strlen.0:323,memcmp.0:323 LEN=321,322
 paths-bpffs-name	--unwind 18
