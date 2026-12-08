@@ -1073,9 +1073,10 @@ signed config image.
        nodes ``healthy``
    * - ``t9112-activation``
      - Enrollment through credential activation on a real vTPM, run by
-       ``host.sh`` after ``t9110`` on the same nodes: an endorsement
-       certificate from the edge node's own test CA chaining through
-       ``attest challenge --ek-ca``, another node's CA refused, the
+       ``host.sh`` after ``t9110`` on the same nodes: the endorsement
+       key on P-384 in the evidence, its certificate from the edge
+       node's own test CA chaining through ``attest challenge --ek-ca
+       --require-p384-ek``, another node's CA refused, the
        challenge refused by another node, the answer verified with
        ``--expect-credential``, and the key moving from ``untrusted`` to
        ``enrolled`` in the backend

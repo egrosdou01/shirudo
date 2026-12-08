@@ -74,11 +74,12 @@ printf '{"source": "test-vm", "nodes": [{"ak_name": "%s", "ek_name": "%s", "node
 
 # The certificate goes where a TPM's maker puts it, the P-384 index of the TCG
 # EK credential profile, written under the platform hierarchy the firmware
-# has not yet locked; the CA's key is thrown away with $work.
+# has not yet locked; the CA, on P-384 too, has its key thrown away with
+# $work. Without -sha384 openssl signs both certificates with SHA-256.
 tpm2_print -t TPM2B_PUBLIC -f pem ek.pub >ek.pem
 if ! LD_LIBRARY_PATH="$openssl_library_path" \
-	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
-		-keyout ca.key -out ca.pem -days 3650 \
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 \
+		-sha384 -nodes -keyout ca.key -out ca.pem -days 3650 \
 		-subj "/CN=shirudo test endorsement CA $(od -An -N8 -tx1 /dev/urandom | tr -d ' ')" \
 		2>openssl-req.log; then
 	cat openssl-req.log >&2
@@ -86,7 +87,7 @@ if ! LD_LIBRARY_PATH="$openssl_library_path" \
 fi
 LD_LIBRARY_PATH="$openssl_library_path" \
 openssl x509 -new -subj "/CN=shirudo test endorsement key" \
-	-force_pubkey ek.pem -CA ca.pem -CAkey ca.key -days 3650 \
+	-force_pubkey ek.pem -CA ca.pem -CAkey ca.key -sha384 -days 3650 \
 	-outform DER -out ek.der
 tpm2_nvdefine -C p -s "$(stat -c %s ek.der)" \
 	-a 'ppwrite|ppread|ownerread|authread|no_da|platformcreate' 0x01c00016 \

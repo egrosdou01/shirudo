@@ -368,6 +368,7 @@ ak_b=$(node_builder_name b ak)
 ek_b=$(node_builder_name b ek)
 "$S" attest verify --evidence="$W/node-b-evidence.json" \
 	--nonce="$(cat "$W/nonce")" --ak-name="$ak_b" --ek-name="$ek_b" \
+	--require-p384-ek \
 	--allow-runtime-events --require-initrd >"$W/node-b-verify.out" 2>&1 &&
 	grep -qx 'verdict: ok' "$W/node-b-verify.out" || {
 	cat "$W/node-b-verify.out" >&2

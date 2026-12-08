@@ -1214,11 +1214,12 @@ commands that page gives, and writes their names to ``tpm-names`` and to
 ``enroll.json``, the file :doc:`/operate/backend/enroll-put` loads, in the
 VM's state directory. As the vTPM's maker, it also writes an
 endorsement certificate for the endorsement key to the P-384 index of
-the TCG profile, ``0x01C00016``, signed by a CA of its own whose key it
-throws away, and leaves the CA's certificate in ``ek-ca.pem`` beside the
-names. ``host.sh`` copies both files beside the node's SSH key and
-verifies node B's evidence against those names, never against the names
-the evidence carries, and checks that node A's key fails. Each takes its role from a signed
+the TCG profile, ``0x01C00016``, signed with SHA-384 by a CA of its own
+on P-384 whose key it throws away, and leaves the CA's certificate in
+``ek-ca.pem`` beside the names. ``host.sh`` copies both files beside the
+node's SSH key and verifies node B's evidence against those names with
+``--require-p384-ek``, never against the names the evidence carries,
+and checks that node A's key fails. Each takes its role from a signed
 config image, as ``t9105`` configures node A:
 
 .. list-table::
@@ -1423,15 +1424,17 @@ after ``t9110``, against the same nodes and backend, and its output is
 #. checks that the backend holds the edge node's key ``untrusted``;
 #. collects evidence from the edge node with a fresh nonce, and checks
    that it names the attestation key of the node's keepalives and
-   carries a P-384 endorsement certificate;
+   carries the endorsement key on P-384 with its certificate;
 #. makes a challenge with ``--ek-ca`` set to node B's ``ek-ca.pem``,
    which refuses with ``FAIL  endorsement certificate: chains to``, and
-   then with the edge node's own, which passes and prints the credential;
+   then with the edge node's own and ``--require-p384-ek``, which passes
+   and prints the credential;
 #. hands the challenge to node B, which refuses it as made for another
    attestation key;
 #. has the edge node answer it with a second nonce, and verifies the
-   answer with both names and ``--expect-credential``, which passes with
-   the credential and fails with another;
+   answer with both names, ``--require-p384-ek`` and
+   ``--expect-credential``, which passes with the credential and fails
+   with another;
 #. inserts the key into ``shirudo.nodes`` as ``enrolled``, and checks
    that ``node_status`` then reads the edge node ``enrolled`` and node B,
    whose enrollment of ``t9109`` went with the schema ``t9110`` loaded

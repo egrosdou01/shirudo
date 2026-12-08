@@ -68,6 +68,8 @@ test_expect_success 'the edge node presents its attestation key and endorsement 
 	jq -r .ek.name "$W/enroll.json" >"$W/ek" &&
 	test "$(cat "$W/ak")" = "$(ak edge)" &&
 	test "$(jq -r .ek.type "$W/enroll.json")" = ecc-p384 &&
+	test "$(cut -c1-4 "$W/ek")" = 000c &&
+	test "$(wc -c <"$W/ek")" = 101 &&
 	test "$(jq -r ".ek_certificate | type" "$W/enroll.json")" = string
 '
 
@@ -82,8 +84,9 @@ test_expect_success 'a challenge against node B'\''s CA is refused' '
 
 test_expect_success 'the operator makes a challenge the edge node'\''s CA vouches for' '
 	"$S" attest challenge --evidence="$W/enroll.json" \
-		--ak-name="$(cat "$W/ak")" --ek-ca="$EDGE_CA" \
+		--ak-name="$(cat "$W/ak")" --ek-ca="$EDGE_CA" --require-p384-ek \
 		--output="$W/challenge.json" >"$W/challenge.out" &&
+	grep -qx "  OK    endorsement key: on P-384" "$W/challenge.out" &&
 	grep -qx "  OK    endorsement certificate: describes the endorsement key" \
 		"$W/challenge.out" &&
 	grep -qx "  OK    endorsement certificate: chains to $EDGE_CA" \
@@ -108,7 +111,9 @@ test_expect_success 'the edge node answers the challenge with a second nonce' '
 test_expect_success 'the answer carries the credential made for the edge node'\''s keys' '
 	"$S" attest verify --evidence="$W/answer.json" --nonce="$(cat "$W/nonce-2")" \
 		--ak-name="$(cat "$W/ak")" --ek-name="$(cat "$W/ek")" \
+		--require-p384-ek \
 		--expect-credential="$(cat "$W/credential")" >"$W/verify.out" &&
+	grep -qx "  OK    endorsement key: on P-384" "$W/verify.out" &&
 	grep -qx "  OK    attestation key: activated the credential made for it under the endorsement key" \
 		"$W/verify.out" &&
 	grep -qx "verdict: ok" "$W/verify.out" &&
