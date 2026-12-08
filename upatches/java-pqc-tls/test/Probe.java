@@ -49,7 +49,8 @@ public final class Probe {
 
 	private static void report(String label, String provider, SSLSocket s) {
 		System.out.println("RESULT " + label + " provider=" + provider + " protocol="
-				   + s.getSession().getProtocol() + " cipher=" + s.getSession().getCipherSuite());
+				   + s.getSession().getProtocol() + " cipher=" + s.getSession().getCipherSuite()
+				   + " socket=" + s.getClass().getName());
 	}
 
 	private static void fail(String label, Throwable t) {

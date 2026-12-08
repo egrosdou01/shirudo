@@ -22,7 +22,10 @@ When a JVM starts with the agent, or the agent is attached to it:
 
 1. It registers `BCJSSE`, BouncyCastle's JSSE provider, in the first
    place. `SSLContext.getInstance("TLS")` and every caller that names no
-   provider get it.
+   provider get it. Until the first such call the agent registers a
+   stand-in under that name, which offers the same `SSLContext`, key
+   manager and trust manager algorithms and loads BouncyCastle when one
+   is asked for, so a JVM that never uses TLS does not load it.
 2. It rewrites `SSLContext.getInstance(String, String)` and
    `getInstance(String, Provider)` in `java.base`. A caller that pins
    `SunJSSE` by name or by object gets `BCJSSE` when that provider
@@ -90,8 +93,12 @@ setting `jdk.tls.namedGroups` while it runs, gets no connection.
 
 The agent stops the JVM, or fails the attach, when the mode is another
 value, when a provider named `BCJSSE` is registered already, or when the
-rewrite of `SSLContext` or, in `strict` mode, of `NamedGroupInfo` fails.
-A JVM that cannot get the policy does not run without it.
+rewrite of `SSLContext` fails. A JVM that cannot get the policy does not
+run without it. BouncyCastle loads at the first TLS use, and at once on
+an attach. When it cannot load, or in `strict` mode its `NamedGroupInfo`
+was not rewritten, that call and every later one throws a
+`ProviderException`; the JDK does not go on to SunJSSE and its classical
+groups.
 
 ## Build
 
@@ -157,6 +164,8 @@ For each JDK it checks that:
   `SSLContext`;
 - an application that registers its own BCJSSE gets `-1` and the agent's
   provider stays first;
+- with `bctls.jar` taken out of the agent, the JVM starts and its TLS
+  calls fail without a handshake, rather than fall back to SunJSSE;
 - a JVM as the server, in `strict` mode, negotiates the hybrid group
   with an OpenSSL client and refuses one that offers X25519 alone or
   TLS 1.2 alone;
@@ -167,9 +176,10 @@ All 66 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
 BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
 them on macOS arm64 with OpenSSL 3.6.1. They passed as well on the test
 VM, with OpenSSL 3.5.5, on the jar that `shirudo upatch load` installed.
-With the rewrite through the Class-File API, the 34 cases of JDK
-25.0.5.1 passed on Linux x86-64 with OpenSSL 3.5.5; it was not run on
-JDK 21 again, where the agent still rewrites with ASM.
+With the rewrite through the Class-File API and the stand-in provider,
+the 36 cases of JDK 25.0.5.1 passed on Linux x86-64 with OpenSSL 3.5.5;
+they were not run on JDK 21 again, where the agent still rewrites with
+ASM, nor with Tomcat and Maven.
 
 Two applications ran with the agent on both JDKs:
 

@@ -30,6 +30,13 @@ public final class GroupFilter implements ClassFileTransformer {
 	volatile boolean patched;
 	volatile Throwable failure;
 
+	/* Loads NamedGroupInfo through loader, which must rewrite it. */
+	void check(ClassLoader loader) throws ClassNotFoundException {
+		Class.forName(TARGET.replace('/', '.'), false, loader);
+		if (!patched)
+			throw new IllegalStateException("NamedGroupInfo was not rewritten", failure);
+	}
+
 	/* What the rewritten isActive() calls. */
 	public static boolean hybrid(int group) {
 		return group == NamedGroup.X25519MLKEM768 || group == NamedGroup.SecP256r1MLKEM768

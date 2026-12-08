@@ -10,7 +10,8 @@
 # OpenSSL prints the key exchange it negotiated, which a JVM cannot tell,
 # so every case reads it from OpenSSL's side. The agent reaches each JVM
 # the way shirudo delivers it, through JAVA_TOOL_OPTIONS=-javaagent.
-# Run build.sh --jar-only and fetch-libs.sh first. Needs keytool and nc.
+# Run build.sh --jar-only and fetch-libs.sh first. Needs keytool, nc and
+# zip.
 #
 #   JDKS     JAVA_HOME directories, space separated. Default: Homebrew's
 #            openjdk@21 and openjdk@25
@@ -93,6 +94,10 @@ appcp="$libs/bcprov-jdk18on-1.87.jar:$libs/bcutil-jdk18on-1.87.jar:$libs/bctls-j
 mkdir -p "$work/cls"
 "$first/bin/javac" --release 11 -cp "$appcp" -d "$work/cls" "$here/Probe.java" "$here/ServerProbe.java" \
 	"$here/Retransformer.java" || die "cannot compile the test programs; run fetch-libs.sh"
+# The agent without bctls.jar, as a jar that lost BouncyCastle would be.
+command -v zip >/dev/null || die "zip not found"
+cp "$jar" "$work/broken.jar"
+zip -q -d "$work/broken.jar" com/shirudo/pqctls/lib/bctls.jar || die "cannot build the broken agent"
 printf 'Agent-Class: Retransformer\nCan-Retransform-Classes: true\n' >"$work/retransformer.mf"
 "$first/bin/jar" cfm "$work/retransformer.jar" "$work/retransformer.mf" -C "$work/cls" Retransformer.class ||
 	die "cannot build the second agent"
@@ -227,7 +232,7 @@ for jdk in $jdks; do
 		fi
 		case $mode in
 		tls|pinned|pinned-obj)
-			if grep -q 'provider=BCJSSE' "$work/probe.out"; then
+			if grep -q 'provider=BCJSSE.*socket=org\.bouncycastle\.' "$work/probe.out"; then
 				ok "agent, $mode: served by BCJSSE"
 			else
 				bad "agent, $mode: not BCJSSE: $(cat "$work/probe.out")"
@@ -314,7 +319,21 @@ for jdk in $jdks; do
 		bad "app-bc: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
 	fi
 
-	# 9. A JVM as the server: OpenSSL is the client.
+	# 9. BouncyCastle that cannot load: the JVM starts, and TLS fails
+	# rather than fall back to SunJSSE's classical groups.
+	for mode in tls pinned; do
+		serve X25519MLKEM768:X25519 1
+		probe "$jdk" "-javaagent:$work/broken.jar" "$mode"
+		reap
+		if [ "$rc" -ne 0 ] && grep -q 'FAIL ProviderException: java-pqc-tls cannot load BouncyCastle' \
+			"$work/probe.out" && [ -z "$(peer_key 1)" ]; then
+			ok "BouncyCastle missing, $mode: TLS refused, no handshake"
+		else
+			bad "BouncyCastle missing, $mode: rc=$rc key '$(peer_key 1)' $(tr '\n' ' ' <"$work/probe.out")"
+		fi
+	done
+
+	# 10. A JVM as the server: OpenSSL is the client.
 	for want in X25519MLKEM768 X25519; do
 		jserve "$jdk" "$strict" "$work/server.p12"
 		"$openssl" s_client -connect "127.0.0.1:$port" -groups "$want" -brief </dev/null \
@@ -335,7 +354,7 @@ for jdk in $jdks; do
 		fi
 	done
 
-	# 10. The default context has the key of javax.net.ssl.keyStore, as the
+	# 11. The default context has the key of javax.net.ssl.keyStore, as the
 	# JDK's own has. A client sends its certificate to a server that
 	# requires one, which a TLS 1.3 client learns only after its handshake:
 	# read it off the server.
@@ -360,7 +379,7 @@ for jdk in $jdks; do
 		bad "default context, JVM server: $(tr '\n' ' ' <"$work/jserver.out") $(tail -3 "$work/client.out" | tr '\n' ' ')"
 	fi
 
-	# 11. Attach after SunJSSE built the default context: the agent builds
+	# 12. Attach after SunJSSE built the default context: the agent builds
 	# it again on BCJSSE, with the key store.
 	serve X25519MLKEM768:X25519 2 -Verify 1 -CAfile "$work/cert.pem"
 	probe "$jdk" "$keystore" late-default "$jar"
@@ -424,7 +443,7 @@ for jdk in $jdks; do
 		bad "late attach, strict: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
 	fi
 
-	# 12. Strict mode holds against what the application asks for: TLS 1.2
+	# 13. Strict mode holds against what the application asks for: TLS 1.2
 	# by the name of the context or on the socket, and a classical group in
 	# the property or in the socket's parameters.
 	serve X25519MLKEM768:X25519 1
@@ -482,7 +501,7 @@ for jdk in $jdks; do
 		bad "prefer, TLS 1.2 server: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
 	fi
 
-	# 13. An EC key in a key manager of the JDK's default algorithm,
+	# 14. An EC key in a key manager of the JDK's default algorithm,
 	# SunX509, as applications make one. BCJSSE asks for a TLS 1.3 key as
 	# "EC/secp256r1", which SunJSSE's key manager does not know.
 	jserve "$jdk" "$agent" "$work/ec.p12"

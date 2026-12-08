@@ -5,6 +5,7 @@ package com.shirudo.pqctls;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -22,14 +23,27 @@ import java.util.jar.JarFile;
  * This class is all that sits on the system class path. BouncyCastle,
  * ASM and the installer ride as nested jars that a private class loader
  * reads, and the redirect helper that java.base calls rides on the
- * bootstrap class path. See README.md.
+ * bootstrap class path. The BouncyCastle jars come out of the agent jar
+ * at the JVM's first TLS use, not at its start. See README.md.
  */
 public final class PqcTlsAgent {
 	private static final String LIB = "/com/shirudo/pqctls/lib/";
-	private static final String[] PRIVATE = { "impl.jar", "asm.jar", "bcprov.jar", "bcutil.jar", "bctls.jar" };
+	private static final String[] PRIVATE = { "impl.jar", "asm.jar" };
+	private static final String[] BOUNCYCASTLE = { "bcprov.jar", "bcutil.jar", "bctls.jar" };
 	private static boolean installed;
 
 	private PqcTlsAgent() {
+	}
+
+	/* A URLClassLoader that takes the BouncyCastle jars once they are needed. */
+	private static final class PrivateLoader extends URLClassLoader {
+		PrivateLoader(URL[] urls, ClassLoader parent) {
+			super(urls, parent);
+		}
+
+		void add(URL url) {
+			addURL(url);
+		}
 	}
 
 	/* -javaagent entry: JAVA_TOOL_OPTIONS names it for JVMs that start. */
@@ -70,11 +84,24 @@ public final class PqcTlsAgent {
 			urls[i] = extract(dir, PRIVATE[i]).toURI().toURL();
 
 		/* The platform loader as parent: java.* is visible, the application's classes are not. */
-		URLClassLoader loader = new URLClassLoader(urls, ClassLoader.getSystemClassLoader().getParent());
+		PrivateLoader loader = new PrivateLoader(urls, ClassLoader.getSystemClassLoader().getParent());
+		/* An inner class, not a lambda, which would start the lambda machinery at every start. */
+		Runnable fetch = new Runnable() {
+			@Override
+			public void run() {
+				try {
+					for (String name : BOUNCYCASTLE)
+						loader.add(extract(dir, name).toURI().toURL());
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			}
+		};
 
 		try {
 			Class.forName("com.shirudo.pqctls.impl.Installer", true, loader)
-				.getMethod("install", Instrumentation.class, boolean.class).invoke(null, inst, attached);
+				.getMethod("install", Instrumentation.class, Runnable.class, boolean.class)
+				.invoke(null, inst, fetch, attached);
 		} catch (InvocationTargetException e) {
 			/* Fail closed: a JVM that cannot get the policy does not start, nor does an attach succeed. */
 			Throwable cause = e.getCause();

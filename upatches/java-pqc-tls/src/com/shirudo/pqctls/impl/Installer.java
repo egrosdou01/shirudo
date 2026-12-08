@@ -14,13 +14,11 @@ import java.util.Set;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 
 /*
- * Loaded by the agent's private class loader, which also holds
- * BouncyCastle and ASM, so nothing here can clash with the application's
- * own copies of them.
+ * Loaded by the agent's private class loader, which also holds ASM and,
+ * from the first TLS use, BouncyCastle, so nothing here can clash with
+ * the application's own copies of them.
  *
  * Mode, from the system property shirudo.pqctls.mode:
  *   prefer (default)  hybrid ML-KEM groups first, classical groups when a
@@ -65,17 +63,14 @@ public final class Installer {
 	 * SunJSSE still serves. They do not bind an application that names a
 	 * protocol or a group itself, so each gets a limit that nothing lifts:
 	 * the protocols in the security property that BCJSSE and SunJSSE read
-	 * once, the groups in GroupFilter.
+	 * once, the groups in GroupFilter. BouncyCastle is not loaded yet: the
+	 * stand-in checks the filter's rewrite when it loads it.
 	 */
-	private static void strict(Instrumentation inst) throws Exception {
+	private static GroupFilter strict(Instrumentation inst) {
 		GroupFilter filter = new GroupFilter();
 		String disabled = Security.getProperty(DISABLED);
 
 		inst.addTransformer(filter);
-		Class.forName(GroupFilter.TARGET.replace('/', '.'), false, Installer.class.getClassLoader());
-		if (!filter.patched)
-			throw new IllegalStateException("NamedGroupInfo was not rewritten", filter.failure);
-
 		if (disabled == null || disabled.trim().isEmpty())
 			Security.setProperty(DISABLED, OLD_PROTOCOLS);
 		else
@@ -83,6 +78,7 @@ public final class Installer {
 		force("jdk.tls.namedGroups", hybrids(System.getProperty("jdk.tls.namedGroups")));
 		force("jdk.tls.client.protocols", "TLSv1.3");
 		force("jdk.tls.server.protocols", "TLSv1.3");
+		return filter;
 	}
 
 	/*
@@ -141,34 +137,26 @@ public final class Installer {
 			HttpsURLConnection.setDefaultSSLSocketFactory(def.getSocketFactory());
 	}
 
-	public static void install(Instrumentation inst, boolean attached) throws Exception {
+	/*
+	 * fetch puts BouncyCastle on the private class loader. attached is true
+	 * for a JVM that runs already, whose default SSLContext may be
+	 * SunJSSE's: BouncyCastle loads at once to replace it.
+	 */
+	public static void install(Instrumentation inst, Runnable fetch, boolean attached) throws Exception {
 		String mode = System.getProperty(MODE, "prefer");
 
 		if (!mode.equals("prefer") && !mode.equals("strict"))
 			throw new IllegalArgumentException(MODE + " is " + mode + ", not prefer or strict");
-		if (Security.getProvider(BouncyCastleJsseProvider.PROVIDER_NAME) != null)
-			throw new IllegalStateException("a provider named "
-							+ BouncyCastleJsseProvider.PROVIDER_NAME
+		if (Security.getProvider(LazyJsseProvider.NAME) != null)
+			throw new IllegalStateException("a provider named " + LazyJsseProvider.NAME
 							+ " is registered already; not shadowing it");
 		if (!inst.isRetransformClassesSupported())
 			throw new IllegalStateException("the JVM cannot retransform classes");
 
 		/* Before BouncyCastle reads the properties and loads its group table. */
-		if (mode.equals("strict"))
-			strict(inst);
+		GroupFilter filter = mode.equals("strict") ? strict(inst) : null;
+		LazyJsseProvider jsse = new LazyJsseProvider(fetch, filter);
 
-		/* BC itself stays unregistered: only BCJSSE is, which uses it by object. */
-		Provider crypto = new BouncyCastleProvider();
-		Provider jsse = new BouncyCastleJsseProvider(false, crypto);
-
-		/*
-		 * BCJSSE asks a key manager for a TLS 1.3 key by names such as
-		 * "EC/secp256r1". The key managers of SunJSSE do not know them and find
-		 * no EC key, and SunX509 is the algorithm the JDK names by default: let
-		 * its names lead to BCJSSE's own key manager.
-		 */
-		jsse.put("Alg.Alias.KeyManagerFactory.SUNX509", "X.509");
-		jsse.put("Alg.Alias.KeyManagerFactory.NEWSUNX509", "X.509");
 		/* Before anything is registered: an attach that fails here leaves the JVM as it was. */
 		SSLContext def = attached ? defaultToReplace(jsse) : null;
 
@@ -197,7 +185,8 @@ public final class Installer {
 			}
 		}
 
-		System.err.println("java-pqc-tls: BCJSSE " + jsse.getInfo() + " is the first TLS provider, mode "
-				   + mode + ", SSLContext rewritten with " + rewriter.with());
+		System.err.println("java-pqc-tls: BCJSSE is the first TLS provider, "
+				   + (attached ? "loaded" : "to load at the first TLS use") + ", mode " + mode
+				   + ", SSLContext rewritten with " + rewriter.with());
 	}
 }
