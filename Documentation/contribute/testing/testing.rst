@@ -1501,16 +1501,19 @@ ClickHouse.
 A shield rolled out and taken back
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``t9113`` follows one shield from its publication to a node and back, as
-an operator rolls a fix out for an advisory against a platform and takes
-it back once the platform is fixed. The shield is ``java-base64`` of
+``t9113`` follows two shields, one after the other, from their
+publication to a node and back, as an operator rolls a fix out for an
+advisory against a platform and takes it back once the platform is
+fixed. The first shield is ``java-base64`` of
 :src:`upatches/java-base64/`, a Java agent, whose selector names
 ``x86_64``, so ``host.sh`` runs the test on x86-64 alone: against
 a third fresh edge node, which has followed no tree, a registry that
 holds none, and the same backend. Its output is
 ``build/test-vm/end2end/t9113.log``. The host has no JDK to rely on, so
-the operator VM builds the agent's jar and ``badDecoder.jar`` of
-:src:`upatches/test/` while it publishes, and ``host.sh`` copies both to
+the operator VM builds the jars of ``java-base64`` and
+:src:`upatches/java-pqc-tls/`, whose libraries it fetches from Maven
+Central, and ``badDecoder.jar`` and ``pqcTlsProbe.jar`` of
+:src:`upatches/test/` while it publishes, and ``host.sh`` copies them to
 ``build/test-vm/end2end/shield/``. The test:
 
 #. checks that the node has no tree state and that the registry holds
@@ -1521,6 +1524,12 @@ the operator VM builds the agent's jar and ``badDecoder.jar`` of
    manager again and the JVM as a service of it, the way a JVM gets its
    agents from ``environment.d``: the JDK refuses the input itself, exit
    status 1;
+#. runs ``pqcTlsProbe.jar`` the same way with
+   :src:`testing/end2end/pqc_tls_jvm.sh`, against an OpenSSL server on
+   the node that offers ``X25519MLKEM768`` and ``X25519``: a handshake on
+   the context any code gets and one on a context pinned to
+   ``SunJSSE`` both run on SunJSSE, and the server sees
+   ``X25519MLKEM768`` in each, which the node's JDK negotiates itself;
 #. publishes the shield with :src:`tools/put-shields`, from a copy of
    the package without its ``build.sh``, so that the jar of the operator
    VM is the one signed, loads the catalog with
@@ -1541,7 +1550,19 @@ the operator VM builds the agent's jar and ``badDecoder.jar`` of
    the node, which reaches seq 2, replaces the jar with one whose agent
    does nothing and takes it out of ``shirudo.conf``, and runs
    ``badDecoder.jar`` a third time, which the JDK refuses again;
-#. sends a keepalive and checks ``seq 2 of 2`` and ``0 loaded``.
+#. sends a keepalive and checks ``seq 2 of 2`` and ``0 loaded``;
+#. publishes ``java-pqc-tls`` the same way, its Beefile given an
+   ``[upatches.tree]`` entry that the package leaves out, and checks both
+   rows in ``shield_catalog``;
+#. appends it to the tree, syncs the node, which reaches seq 3 and
+   installs ``/run/shirudo-java/java-pqc-tls.jar``, and runs
+   ``pqcTlsProbe.jar`` again: both handshakes run on BouncyCastle's
+   sockets, the pinned one too, and the server sees ``X25519MLKEM768``.
+   The group alone cannot tell the shield ran, as the JDK negotiates it
+   without it;
+#. checks ``seq 3 of 3`` and ``1 loaded``, deletes the shield at seq 4,
+   and checks that a JVM started after it is on SunJSSE again, and
+   ``seq 4 of 4`` and ``0 loaded``.
 
 It does not check that the node is ``healthy``: a user manager tries
 ``bpf()`` as it starts, which shirudo refuses and counts, and check 3

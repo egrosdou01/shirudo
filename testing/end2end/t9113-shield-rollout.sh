@@ -10,8 +10,16 @@
 # deletes it from the tree, as once the platform is fixed, and the node
 # retires it: a JVM started after that runs without the guard.
 #
+# The java-pqc-tls shield then takes the same way on the same node, as
+# the tree's third and fourth operations: once the node has it, a JVM a
+# user manager starts does its TLS on BouncyCastle, both on the context
+# any code gets and on one pinned to SunJSSE, and the OpenSSL server it
+# reaches sees X25519MLKEM768; once the node retires it, a JVM is back on
+# SunJSSE. The JDK of the node negotiates X25519MLKEM768 itself, so the
+# class of the socket, not the group, says whether the shield ran.
+#
 # end2end/host.sh runs it on the host after t9111, as root, against a
-# third fresh edge node and a registry that holds no tree, with the two
+# third fresh edge node and a registry that holds no tree, with the
 # jars the operator VM built in $E2E/shield.
 
 cd "$(dirname "$0")/.."
@@ -32,6 +40,10 @@ VERSION=1.0.0
 RUNTIME=/usr/local/bin/shirudo-runtime
 STATE=/var/lib/shirudo/bpm/upatch-tree
 AGENT=/run/shirudo-java/$SHIELD.jar
+PQC=java-pqc-tls
+PQC_AGENT=/run/shirudo-java/$PQC.jar
+BC_SOCKET=socket=org.bouncycastle.jsse.provider.
+SUN_SOCKET=socket=sun.security.ssl.
 CLICKHOUSE_CLIENT="docker exec -i $STACK_NAME-backend-clickhouse clickhouse-client"
 export CLICKHOUSE_CLIENT
 
@@ -42,8 +54,10 @@ KEYS=$END2END_KEYS
 command -v docker >/dev/null 2>&1 || test_skip_all "no docker"
 command -v python3 >/dev/null 2>&1 || test_skip_all "no python3"
 [ -s "$E2E/ca.pem" ] || test_skip_all "no registry and collector CA in $E2E"
-[ -s "$E2E/shield/$SHIELD.jar" ] && [ -s "$E2E/shield/badDecoder.jar" ] ||
-	test_skip_all "the operator VM built no jars in $E2E/shield"
+for jar in "$SHIELD.jar" "$PQC.jar" badDecoder.jar pqcTlsProbe.jar; do
+	[ -s "$E2E/shield/$jar" ] ||
+		test_skip_all "the operator VM built no $jar in $E2E/shield"
+done
 . ./vm/stack-lib.sh
 . ./end2end/node-lib.sh
 . ./end2end/pipeline-lib.sh
@@ -52,10 +66,12 @@ W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 # The node mounts the checkout, and E2E with it.
 NODE_JAR=/mnt/shirudo-src/${E2E#"$REPO"/}/shield/badDecoder.jar
+NODE_PROBE=/mnt/shirudo-src/${E2E#"$REPO"/}/shield/pqcTlsProbe.jar
 
-# The SHA-256 of the jar the node has installed for the shield.
+# The SHA-256 of the jar the node has installed for the shield $1, by
+# default java-base64.
 agent_sha256() {
-	on edge "sha256sum $AGENT" | cut -d " " -f 1
+	on edge "sha256sum ${1:-$AGENT}" | cut -d " " -f 1
 }
 
 # Run badDecoder in a JVM a user manager of the node starts now, and
@@ -65,9 +81,26 @@ jvm() {
 		>"$W/jvm"
 }
 
+# Run pqcTlsProbe the same way against an OpenSSL server on the node, and
+# write what it printed and the groups the server saw to $W/tls.
+tls() {
+	on edge "sh /workspace/shirudo/testing/end2end/pqc_tls_jvm.sh $NODE_PROBE" \
+		>"$W/tls"
+}
+
+# Both handshakes ran on $1, the socket class prefix, and the server saw
+# X25519MLKEM768 in each.
+tls_on() {
+	grep -q "^pqcTlsProbe: any $1" "$W/tls" &&
+	grep -q "^pqcTlsProbe: pinned $1" "$W/tls" &&
+	grep -qx "status 0" "$W/tls" &&
+	grep -qx "group 1 X25519MLKEM768" "$W/tls" &&
+	grep -qx "group 2 X25519MLKEM768" "$W/tls"
+}
+
 test_expect_success 'the node has followed no tree, and the registry holds no tree and no shield' '
 	on edge "[ ! -e $STATE/state.json ] && [ ! -e $STATE/outcomes ]" &&
-	on edge "[ ! -e $AGENT ]" &&
+	on edge "[ ! -e $AGENT ] && [ ! -e $PQC_AGENT ]" &&
 	test "$(manifest_status "$REPOSITORY/manifests/stable")" = 404 &&
 	test "$(manifest_status shields/bpm-index/manifests/stable)" = 404
 '
@@ -92,6 +125,11 @@ test_expect_success 'without the shield, the JDK refuses the crafted input itsel
 	jvm &&
 	grep -q "^badDecoder: no guard, the JDK refused: " "$W/jvm" &&
 	grep -qx "status 1" "$W/jvm"
+'
+
+test_expect_success 'without java-pqc-tls, a JVM does its TLS on SunJSSE, X25519MLKEM768 already' '
+	tls &&
+	tls_on "$SUN_SOCKET"
 '
 
 # The package is staged without its build.sh, so that put-shields signs
@@ -168,6 +206,77 @@ test_expect_success 'a JVM started after it runs without the guard' '
 
 test_expect_success 'the backend sees the node at the delete, nothing loaded' '
 	head_report 2 0
+'
+
+# The second shield has no [upatches.tree] entry in the tree, whose
+# put-shields would run its build.sh, which needs the network. The test
+# gives it one.
+test_expect_success 'the operator publishes java-pqc-tls, and the backend lists both shields' '
+	mkdir -p "$W/pkg/$PQC" &&
+	cp "$REPO/upatches/$PQC/Beefile" "$E2E/shield/$PQC.jar" "$W/pkg/$PQC/" &&
+	printf "\n[upatches.tree]\nid = \"%s\"\n" "$PQC" >>"$W/pkg/$PQC/Beefile" &&
+	SHIRUDO=$S "$REPO/tools/put-shields" --version "$VERSION" --keys-dir "$KEYS" \
+		--catalog "$W/shields.json" "$NAMESPACE" "$W/pkg/$PQC" >"$W/append" &&
+	read -r _shirudo _bpm _tree _append reference _option digest _rest \
+		<"$W/append" &&
+	test "$reference" = "$NAMESPACE/$PQC:$VERSION" &&
+	"$BACKEND/jobs/shields-put" "$W/shields.json" >&2 &&
+	printf "%s\t%s\t%s\t%s\n" "$reference" "$PQC" "${digest#sha256:}" "[]" \
+		>>"$W/catalog" &&
+	LC_ALL=C sort "$W/catalog" >"$W/catalog.sorted" &&
+	ch_cmp "SELECT reference, id, manifest_digest, fixes
+		FROM shirudo.shield_catalog FINAL ORDER BY reference" "$W/catalog.sorted"
+'
+
+test_expect_success 'the operator adds java-pqc-tls to the tree' '
+	tree_append_pushed &&
+	tree_ingest &&
+	printf "%s\t1\tadd\t%s\n%s\t2\tdelete\t%s\n%s\t3\tadd\t%s\n" \
+		"$TREE_ID" "$SHIELD" "$TREE_ID" "$SHIELD" "$TREE_ID" "$PQC" >"$W/ops" &&
+	ch_cmp "SELECT tree_id, seq, op, id FROM shirudo.tree_ops FINAL
+		ORDER BY seq" "$W/ops"
+'
+
+test_expect_success 'the node pulls it and installs the agent' '
+	sync_to 3 "1 2 3" &&
+	sha256sum "$E2E/shield/$PQC.jar" | cut -d " " -f 1 >"$W/jar" &&
+	test "$(agent_sha256 "$PQC_AGENT")" = "$(cat "$W/jar")" &&
+	on edge "grep -qF -- -javaagent:$PQC_AGENT /run/environment.d/shirudo.conf"
+'
+
+test_expect_success 'a JVM a user manager starts does its TLS on BouncyCastle, pinned or not' '
+	tls &&
+	grep -qx "Picked up JAVA_TOOL_OPTIONS: -javaagent:$PQC_AGENT" "$W/tls" &&
+	tls_on "$BC_SOCKET"
+'
+
+test_expect_success 'the backend sees the node at the head of the tree, java-pqc-tls loaded' '
+	head_report 3 1
+'
+
+test_expect_success 'the operator deletes java-pqc-tls from the tree' '
+	tree_append_pushed delete &&
+	tree_ingest &&
+	printf "%s\t4\tdelete\t%s\n" "$TREE_ID" "$PQC" >>"$W/ops" &&
+	ch_cmp "SELECT tree_id, seq, op, id FROM shirudo.tree_ops FINAL
+		ORDER BY seq" "$W/ops"
+'
+
+test_expect_success 'the node pulls the delete and retires the agent' '
+	sync_to 4 "1 2 3 4" &&
+	retired=$(agent_sha256 "$PQC_AGENT") &&
+	test -n "$retired" && test "$retired" != "$(cat "$W/jar")" &&
+	on edge "! grep -qsF -- $PQC_AGENT /run/environment.d/shirudo.conf"
+'
+
+test_expect_success 'a JVM started after it does its TLS on SunJSSE again' '
+	tls &&
+	! grep -q "JAVA_TOOL_OPTIONS" "$W/tls" &&
+	tls_on "$SUN_SOCKET"
+'
+
+test_expect_success 'the backend sees the node at the second delete, nothing loaded' '
+	head_report 4 0
 '
 
 test_done

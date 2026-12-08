@@ -105,16 +105,22 @@ publish_cve() {
 		>"$W/cve-payload"
 }
 
-# The jars of t9113, built here because javac is here: the agent of the
-# java-base64 shield, which the host signs into its package, and the
-# program that shows whether a JVM runs it.
+# The jars of t9113, built here because javac is here: the agents of the
+# java-base64 and java-pqc-tls shields, which the host signs into their
+# packages, and the programs that show whether a JVM runs them. The
+# java-pqc-tls build takes BouncyCastle and ASM from Maven Central, at
+# the digests its libs.sha256 pins.
 build_shield_jars() {
-	say "build the java-base64 agent and badDecoder"
+	say "build the java-base64 and java-pqc-tls agents, badDecoder and pqcTlsProbe"
 	"$REPO/upatches/java-base64/build.sh" --jar-only
+	"$REPO/upatches/java-pqc-tls/fetch-libs.sh"
+	"$REPO/upatches/java-pqc-tls/build.sh" --jar-only
 	"$REPO/upatches/test/build.sh"
 	mkdir -p "$W/shield"
 	cp "$REPO/upatches/java-base64/java-base64.jar" \
-		"$REPO/upatches/test/badDecoder.jar" "$W/shield/"
+		"$REPO/upatches/java-pqc-tls/java-pqc-tls.jar" \
+		"$REPO/upatches/test/badDecoder.jar" \
+		"$REPO/upatches/test/pqcTlsProbe.jar" "$W/shield/"
 }
 
 publish() {

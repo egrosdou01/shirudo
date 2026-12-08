@@ -1091,8 +1091,10 @@ signed config image.
        agent at seq 1, a JVM its user manager starts refusing
        ``badDecoder.jar``'s input by the guard, then ``--op delete``, the
        agent retired at seq 2 and a JVM started after it without the
-       guard, with ``5 head`` and ``6 set`` of the node's status at each
-       step
+       guard, then ``java-pqc-tls`` the same way at seq 3 and 4, a JVM
+       doing its TLS on BouncyCastle, pinned to ``SunJSSE`` or not, while
+       the node has it and on SunJSSE after, with ``5 head`` and ``6
+       set`` of the node's status at each step
    * - ``t9114-app-sandbox``
      - The ``app-sandbox`` upatch from its sources to a node and back,
        run by ``host.sh`` last, on a fourth fresh edge node and an empty
