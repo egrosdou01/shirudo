@@ -111,7 +111,7 @@ publish_cve() {
 # java-pqc-tls build takes BouncyCastle and ASM from Maven Central, at
 # the digests its libs.sha256 pins.
 build_shield_jars() {
-	say "build the java-base64 and java-pqc-tls agents, badDecoder and pqcTlsProbe"
+	say "build the java-base64 and java-pqc-tls agents and the test programs"
 	"$REPO/upatches/java-base64/build.sh" --jar-only
 	"$REPO/upatches/java-pqc-tls/fetch-libs.sh"
 	"$REPO/upatches/java-pqc-tls/build.sh" --jar-only
@@ -120,7 +120,8 @@ build_shield_jars() {
 	cp "$REPO/upatches/java-base64/java-base64.jar" \
 		"$REPO/upatches/java-pqc-tls/java-pqc-tls.jar" \
 		"$REPO/upatches/test/badDecoder.jar" \
-		"$REPO/upatches/test/pqcTlsProbe.jar" "$W/shield/"
+		"$REPO/upatches/test/pqcTlsProbe.jar" \
+		"$REPO/upatches/test/pqcTlsServer.jar" "$W/shield/"
 }
 
 publish() {

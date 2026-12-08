@@ -1512,8 +1512,8 @@ holds none, and the same backend. Its output is
 ``build/test-vm/end2end/t9113.log``. The host has no JDK to rely on, so
 the operator VM builds the jars of ``java-base64`` and
 :src:`upatches/java-pqc-tls/`, whose libraries it fetches from Maven
-Central, and ``badDecoder.jar`` and ``pqcTlsProbe.jar`` of
-:src:`upatches/test/` while it publishes, and ``host.sh`` copies them to
+Central, and ``badDecoder.jar``, ``pqcTlsProbe.jar`` and
+``pqcTlsServer.jar`` of :src:`upatches/test/` while it publishes, and ``host.sh`` copies them to
 ``build/test-vm/end2end/shield/``. The test:
 
 #. checks that the node has no tree state and that the registry holds
@@ -1525,12 +1525,16 @@ Central, and ``badDecoder.jar`` and ``pqcTlsProbe.jar`` of
    agents from ``environment.d``: the JDK refuses the input itself, exit
    status 1;
 #. runs ``pqcTlsProbe.jar`` the same way with
-   :src:`testing/end2end/pqc_tls_jvm.sh`, against an OpenSSL server on
-   the node that offers ``X25519MLKEM768`` and ``X25519``: a handshake on
-   the context any code gets and one on a context pinned to
-   ``SunJSSE`` both run on SunJSSE, and the server sees
-   ``X25519MLKEM768`` in each, which the node's JDK negotiates itself.
-   Against a server that offers ``X25519`` alone, both take ``X25519``;
+   :src:`testing/end2end/pqc_tls_jvm.sh`, against OpenSSL servers on the
+   node of the kinds ``t9115`` probes with: one that offers
+   ``X25519MLKEM768`` and ``X25519``, one of ``X25519`` alone, one of
+   ``P-384`` alone and one of TLS 1.2 at most. A handshake on the context
+   any code gets and one on a context pinned to ``SunJSSE`` go through
+   with each, on SunJSSE, the first with ``X25519MLKEM768``, which the
+   node's JDK negotiates itself. ``pqcTlsServer.jar`` as the server takes
+   OpenSSL clients of the same four kinds. A probe started as a service
+   of a user manager of its own, which keeps running, takes every server
+   too;
 #. publishes the shield with :src:`tools/put-shields`, from a copy of
    the package without its ``build.sh``, so that the jar of the operator
    VM is the one signed, loads the catalog with
@@ -1557,14 +1561,16 @@ Central, and ``badDecoder.jar`` and ``pqcTlsProbe.jar`` of
    rows in ``shield_catalog``;
 #. appends it to the tree, syncs the node, which reaches seq 3 and
    installs ``/run/shirudo-java/java-pqc-tls.jar``, and runs
-   ``pqcTlsProbe.jar`` again: both handshakes run on BouncyCastle's
-   sockets, the pinned one too, and the server sees ``X25519MLKEM768``.
-   The group alone cannot tell the shield ran, as the JDK negotiates it
-   without it. Against a server that offers ``X25519`` alone, both
-   handshakes fail with ``handshake_failure``, the shield being strict by
-   default;
+   ``pqcTlsProbe.jar`` and ``pqcTlsServer.jar`` again: a JVM completes a
+   handshake only in TLS 1.3 with ``X25519MLKEM768``, on BouncyCastle's
+   sockets, the pinned one too, and refuses the other three kinds, the
+   shield being strict by default. The group alone cannot tell the shield
+   ran, as the JDK negotiates it without it. The probe that ran at the
+   load, whose user manager read ``environment.d`` before it, still takes
+   every server;
 #. checks ``seq 3 of 3`` and ``1 loaded``, deletes the shield at seq 4,
-   and checks that a JVM started after it is on SunJSSE again, and
+   checks that a JVM started after it takes every peer on SunJSSE again,
+   as client and as server, and the probe that kept running too, and
    ``seq 4 of 4`` and ``0 loaded``.
 
 It does not check that the node is ``healthy``: a user manager tries

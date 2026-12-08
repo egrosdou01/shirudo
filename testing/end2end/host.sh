@@ -273,7 +273,7 @@ if [ $# -eq 1 ]; then
 	operator "$OPERATOR_SH" publish
 	operator cat "$OPERATOR_OUT/nonce" >"$W/nonce"
 	mkdir -p "$W/shield"
-	for jar in java-base64.jar java-pqc-tls.jar badDecoder.jar pqcTlsProbe.jar; do
+	for jar in java-base64.jar java-pqc-tls.jar badDecoder.jar pqcTlsProbe.jar pqcTlsServer.jar; do
 		operator cat "$OPERATOR_OUT/shield/$jar" >"$W/shield/$jar"
 	done
 	say "the keepalive backend of tools/backend loads the example tree"
