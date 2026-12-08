@@ -193,18 +193,14 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 
 /*
  * The key derivations of TPM 2.0 Part 1: KDFa (SP800-108 in counter
- * mode) with SHA-256 or SHA-384 and KDFe (SP800-56A one-step) with
- * SHA-384 from the x coordinate z of a P-384 ECDH. Labels are given
- * without their terminating NUL, which the derivation adds.
+ * mode) with hash, TPM_ALG_SHA256 or TPM_ALG_SHA384, and KDFe (SP800-56A
+ * one-step) with SHA-384 from the x coordinate z of a P-384 ECDH. Labels
+ * are given without their terminating NUL, which the derivation adds.
  */
-int tpm_kdfa(const __u8 *key, size_t key_len, const char *label,
+int tpm_kdfa(__u16 hash, const __u8 *key, size_t key_len, const char *label,
 	     const __u8 *ctx_u, size_t u_len,
 	     const __u8 *ctx_v, size_t v_len,
 	     __u8 *out, size_t out_len) __must_check;
-int tpm_kdfa_sha384(const __u8 *key, size_t key_len, const char *label,
-		    const __u8 *ctx_u, size_t u_len,
-		    const __u8 *ctx_v, size_t v_len,
-		    __u8 *out, size_t out_len) __must_check;
 int tpm_kdfe(const __u8 z[TPM_P384_BYTES], const char *label,
 	     const __u8 *party_u, size_t u_len,
 	     const __u8 *party_v, size_t v_len,
@@ -215,21 +211,19 @@ int tpm_kdfe(const __u8 z[TPM_P384_BYTES], const char *label,
  * endorsement key, the TPM2B_ID_OBJECT contents that
  * TPM2_ActivateCredential accepts for the object of the given name:
  * the integrity HMAC and the credential encrypted under keys both
- * derived from the seed and the name, with SHA-256 and AES-128-CFB or
- * with SHA-384 and AES-256-CFB.
+ * derived from the seed and the name. hash is the endorsement key's
+ * name algorithm, whose digest length the seed has, and aes_bits the
+ * key size of its symmetric cipher, 128 or 256.
  */
 #define TPM_CREDENTIAL_LEN	32
+/* Their length with an HMAC of SHA-256, and with one of SHA-384. */
 #define TPM_ID_OBJECT_LEN	(2 + 32 + 2 + TPM_CREDENTIAL_LEN)
 #define TPM_ID_OBJECT_SHA384_LEN (2 + TPM_SHA384_LEN + 2 + TPM_CREDENTIAL_LEN)
-int tpm_credential_protect(const __u8 seed[32],
+int tpm_credential_protect(__u16 hash, __u16 aes_bits, const __u8 *seed,
 			   const __u8 name[TPM_NAME_LEN],
 			   const __u8 credential[TPM_CREDENTIAL_LEN],
-			   __u8 out[TPM_ID_OBJECT_LEN]) __must_check;
-int tpm_credential_protect_sha384(const __u8 seed[TPM_SHA384_LEN],
-				  const __u8 name[TPM_NAME_LEN],
-				  const __u8 credential[TPM_CREDENTIAL_LEN],
-				  __u8 out[TPM_ID_OBJECT_SHA384_LEN])
-	__must_check;
+			   __u8 out[TPM_ID_OBJECT_SHA384_LEN],
+			   size_t *out_len) __must_check;
 
 /* A TPMT_SIGNATURE of ECDSA over SHA-384 on P-384. */
 #define TPM_ECDSA_SIGNATURE_LEN	(2u + 2 + 2 + TPM_P384_BYTES + 2 + TPM_P384_BYTES)

@@ -370,6 +370,44 @@ static void hmac_sha384_matches_rfc_4231(void)
 	EXPECT_MEMEQ(mac, want, sizeof(want));
 }
 
+/* Test case 1 of RFC 4231. */
+static void hmac_sha256_matches_rfc_4231(void)
+{
+	static const char want[] =
+		"b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7";
+	char hex[2 * CRYPTO_SHA256_LEN + 1];
+	__u8 key[20], mac[CRYPTO_SHA256_LEN];
+
+	memset(key, 0x0b, sizeof(key));
+	ASSERT_EQ(hmac_sha256(key, sizeof(key), "Hi There", 8, mac), 0);
+	hex_encode(mac, sizeof(mac), hex);
+	EXPECT_STREQ(hex, want);
+}
+
+/*
+ * The first block CFB makes of zeros with a zero IV is the cipher's
+ * block for zeros: under an all-zero key, the hash subkeys of test
+ * cases 1 and 13 of the GCM specification.
+ */
+static void aes_cfb_starts_from_the_cipher_of_its_zero_iv(void)
+{
+	static const char want128[] = "66e94bd4ef8a2c3b884cfa59ca342b2e";
+	static const char want256[] = "dc95c078a2408989ad48a21492842087";
+	__u8 key[32] = {}, in[34] = {}, out[34], again[34];
+	char hex[2 * 16 + 1];
+
+	ASSERT_EQ(aes128_cfb_encrypt(key, in, sizeof(in), out), 0);
+	hex_encode(out, 16, hex);
+	EXPECT_STREQ(hex, want128);
+	ASSERT_EQ(aes256_cfb_encrypt(key, in, sizeof(in), out), 0);
+	hex_encode(out, 16, hex);
+	EXPECT_STREQ(hex, want256);
+
+	/* A stream: 33 bytes encrypt to the first 33 of 34. */
+	ASSERT_EQ(aes256_cfb_encrypt(key, in, 33, again), 0);
+	EXPECT_MEMEQ(again, out, 33);
+}
+
 /* As Python's cryptography encrypts it, with the zero IV. */
 static void aes256_cfb_encrypts_with_a_zero_iv(void)
 {
@@ -465,6 +503,8 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(ecdsa_p384_verifies_the_signature_of_rfc_6979),
 	UNIT_CASE(sha384_matches_fips_180_vector),
 	UNIT_CASE(hmac_sha384_matches_rfc_4231),
+	UNIT_CASE(hmac_sha256_matches_rfc_4231),
+	UNIT_CASE(aes_cfb_starts_from_the_cipher_of_its_zero_iv),
 	UNIT_CASE(aes256_cfb_encrypts_with_a_zero_iv),
 	UNIT_CASE(ecdh_p384_agrees_with_the_peer_alone),
 	UNIT_CASE(cert_pubkey_takes_an_rsa_or_a_p384_key),

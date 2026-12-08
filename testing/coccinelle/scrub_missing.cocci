@@ -41,8 +41,6 @@ position p1, p2;
 |
   tpm_kdfa@p1(..., \(x\|&x\|x.fld\|&x.fld\), E)
 |
-  tpm_kdfa_sha384@p1(..., \(x\|&x\|x.fld\|&x.fld\), E)
-|
   tpm_kdfe@p1(..., \(x\|&x\|x.fld\|&x.fld\))
 |
   ecdh_p384_ephemeral@p1(..., \(x\|&x\|x.fld\|&x.fld\))

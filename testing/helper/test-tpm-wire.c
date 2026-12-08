@@ -35,6 +35,13 @@ static int gethex(const char *hex, __u8 *out, size_t cap, size_t *len)
 	return hex_decode(hex, out, n / 2);
 }
 
+static __u16 hash_alg(const char *name)
+{
+	if (!strcmp(name, "sha256"))
+		return TPM_ALG_SHA256;
+	return strcmp(name, "sha384") ? 0 : TPM_ALG_SHA384;
+}
+
 int main(int argc, char **argv)
 {
 	__u8 public[TPM_NV_RSA_BYTES];
@@ -202,30 +209,16 @@ int main(int argc, char **argv)
 		       ret == 0 && again_len == len && !memcmp(again, buf, len));
 		return 0;
 	}
-	if (strcmp(argv[1], "kdfa") == 0 && argc == 6) {
+	if (strcmp(argv[1], "kdfa") == 0 && argc == 7) {
 		__u8 key[64], ctx[64], res[64];
-		size_t key_len, ctx_len, res_len = (size_t)atoi(argv[5]);
+		size_t key_len, ctx_len, res_len = (size_t)atoi(argv[6]);
 
-		if (gethex(argv[2], key, sizeof(key), &key_len) ||
-		    gethex(strcmp(argv[4], "-") ? argv[4] : "", ctx, sizeof(ctx),
+		if (gethex(argv[3], key, sizeof(key), &key_len) ||
+		    gethex(strcmp(argv[5], "-") ? argv[5] : "", ctx, sizeof(ctx),
 			   &ctx_len) || res_len > sizeof(res))
 			return 2;
-		if (tpm_kdfa(key, key_len, argv[3], ctx, ctx_len, NULL, 0,
-			     res, res_len))
-			return 1;
-		puthex(res, res_len);
-		return 0;
-	}
-	if (strcmp(argv[1], "kdfa-sha384") == 0 && argc == 6) {
-		__u8 key[64], ctx[64], res[64];
-		size_t key_len, ctx_len, res_len = (size_t)atoi(argv[5]);
-
-		if (gethex(argv[2], key, sizeof(key), &key_len) ||
-		    gethex(strcmp(argv[4], "-") ? argv[4] : "", ctx, sizeof(ctx),
-			   &ctx_len) || res_len > sizeof(res))
-			return 2;
-		if (tpm_kdfa_sha384(key, key_len, argv[3], ctx, ctx_len, NULL,
-				    0, res, res_len))
+		if (tpm_kdfa(hash_alg(argv[2]), key, key_len, argv[4], ctx,
+			     ctx_len, NULL, 0, res, res_len))
 			return 1;
 		puthex(res, res_len);
 		return 0;
@@ -253,35 +246,21 @@ int main(int argc, char **argv)
 		       sizeof(shirudo_tpm_ek_policy_sha384));
 		return 0;
 	}
-	if (strcmp(argv[1], "credential") == 0 && argc == 5) {
-		__u8 seed[32], name[TPM_NAME_LEN], cred[32];
-		__u8 blob[TPM_ID_OBJECT_LEN];
-		size_t n;
-
-		if (gethex(argv[2], seed, sizeof(seed), &n) || n != 32 ||
-		    gethex(argv[3], name, sizeof(name), &n) ||
-		    n != TPM_NAME_LEN ||
-		    gethex(argv[4], cred, sizeof(cred), &n) || n != 32)
-			return 2;
-		if (tpm_credential_protect(seed, name, cred, blob))
-			return 1;
-		puthex(blob, sizeof(blob));
-		return 0;
-	}
-	if (strcmp(argv[1], "credential-sha384") == 0 && argc == 5) {
-		__u8 seed[TPM_SHA384_LEN], name[TPM_NAME_LEN], cred[32];
+	if (strcmp(argv[1], "credential") == 0 && argc == 7) {
+		__u8 seed[48] = {}, name[TPM_NAME_LEN], cred[32];
 		__u8 blob[TPM_ID_OBJECT_SHA384_LEN];
-		size_t n;
+		__u16 hash = hash_alg(argv[2]);
+		size_t n, blob_len;
 
-		if (gethex(argv[2], seed, sizeof(seed), &n) ||
-		    n != sizeof(seed) ||
-		    gethex(argv[3], name, sizeof(name), &n) ||
+		if (gethex(argv[4], seed, sizeof(seed), &n) ||
+		    gethex(argv[5], name, sizeof(name), &n) ||
 		    n != TPM_NAME_LEN ||
-		    gethex(argv[4], cred, sizeof(cred), &n) || n != 32)
+		    gethex(argv[6], cred, sizeof(cred), &n) || n != 32)
 			return 2;
-		if (tpm_credential_protect_sha384(seed, name, cred, blob))
+		if (tpm_credential_protect(hash, (__u16)atoi(argv[3]), seed,
+					   name, cred, blob, &blob_len))
 			return 1;
-		puthex(blob, sizeof(blob));
+		puthex(blob, blob_len);
 		return 0;
 	}
 	if (strcmp(argv[1], "signature") == 0 && argc == 3) {

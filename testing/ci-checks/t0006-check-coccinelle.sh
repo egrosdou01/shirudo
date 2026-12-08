@@ -794,7 +794,8 @@ int kdf_left(const __u8 *seed)
 {
 	__u8 key[16];
 
-	if (tpm_kdfa(seed, 32, "STORAGE", NULL, 0, NULL, 0, key, sizeof(key)))
+	if (tpm_kdfa(TPM_ALG_SHA256, seed, 32, "STORAGE", NULL, 0, NULL, 0,
+		     key, sizeof(key)))
 		return -EIO;
 	return use(key);
 }
@@ -804,7 +805,8 @@ int kdf_scrubbed(const __u8 *seed)
 	__u8 key[16];
 	int ret = -EIO;
 
-	if (tpm_kdfa(seed, 32, "STORAGE", NULL, 0, NULL, 0, key, sizeof(key)))
+	if (tpm_kdfa(TPM_ALG_SHA256, seed, 32, "STORAGE", NULL, 0, NULL, 0,
+		     key, sizeof(key)))
 		goto out;
 	ret = use(key);
 out:

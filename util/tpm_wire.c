@@ -342,11 +342,12 @@ const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN] = {
 	0xf3, 0xf8, 0x0e, 0x12,
 };
 
-static size_t name_alg_digest_len(__u16 name_alg)
+/* The bytes of hash's digest, 0 for a hash shirudo does not use. */
+static size_t hash_len(__u16 hash)
 {
-	if (name_alg == TPM_ALG_SHA256)
-		return TPM_DIGEST_LEN;
-	return name_alg == TPM_ALG_SHA384 ? TPM_SHA384_LEN : 0;
+	if (hash == TPM_ALG_SHA256)
+		return CRYPTO_SHA256_LEN;
+	return hash == TPM_ALG_SHA384 ? CRYPTO_SHA384_LEN : 0;
 }
 
 static bool sym_valid(const struct tpm_public *p)
@@ -369,7 +370,7 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	    get32(&r, &out->attrs) ||
 	    get2b(&r, &policy, &out->policy_len, sizeof(out->policy)))
 		return -EINVAL;
-	digest_len = name_alg_digest_len(out->name_alg);
+	digest_len = hash_len(out->name_alg);
 	if (!digest_len ||
 	    (out->policy_len && out->policy_len != digest_len))
 		return -EINVAL;
@@ -499,17 +500,36 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 	return 0;
 }
 
-int tpm_kdfa(const __u8 *key, size_t key_len, const char *label,
+/* A caller has checked hash with hash_len(). */
+static int hmac(__u16 hash, const __u8 *key, size_t key_len,
+		const void *data, size_t len, __u8 *out)
+{
+	if (hash == TPM_ALG_SHA256)
+		return hmac_sha256(key, key_len, data, len, out);
+	return hmac_sha384(key, key_len, data, len, out);
+}
+
+/* A caller has checked bits to be 128 or 256. */
+static int aes_cfb_encrypt(__u16 bits, const __u8 *key, const __u8 *in,
+			   size_t len, __u8 *out)
+{
+	if (bits == 128)
+		return aes128_cfb_encrypt(key, in, len, out);
+	return aes256_cfb_encrypt(key, in, len, out);
+}
+
+int tpm_kdfa(__u16 hash, const __u8 *key, size_t key_len, const char *label,
 	     const __u8 *ctx_u, size_t u_len,
 	     const __u8 *ctx_v, size_t v_len,
 	     __u8 *out, size_t out_len)
 {
-	__u8 buf[4 + 64 + 1 + 2 * TPM_NAME_LEN + 4], block[32];
+	__u8 buf[4 + 64 + 1 + 2 * TPM_NAME_LEN + 4], block[CRYPTO_SHA384_LEN];
 	size_t label_len = strlen(label), done = 0, off, n;
+	size_t block_len = hash_len(hash);
 	int ret = 0;
 	__u32 i;
 
-	if (label_len > 64 || u_len > TPM_NAME_LEN ||
+	if (!block_len || label_len > 64 || u_len > TPM_NAME_LEN ||
 	    v_len > TPM_NAME_LEN || out_len > 4096)
 		return -EINVAL;
 	for (i = 1; done < out_len; i++) {
@@ -526,50 +546,11 @@ int tpm_kdfa(const __u8 *key, size_t key_len, const char *label,
 		off += v_len;
 		put_be32(buf + off, (__u32)(out_len * 8));
 		off += 4;
-		if (hmac_sha256(key, key_len, buf, off, block)) {
+		if (hmac(hash, key, key_len, buf, off, block)) {
 			ret = -EIO;
 			break;
 		}
-		n = min(out_len - done, 32U);
-		memcpy(out + done, block, n);
-		done += n;
-	}
-	memzero_explicit(block, sizeof(block));
-	return ret;
-}
-
-int tpm_kdfa_sha384(const __u8 *key, size_t key_len, const char *label,
-		    const __u8 *ctx_u, size_t u_len,
-		    const __u8 *ctx_v, size_t v_len,
-		    __u8 *out, size_t out_len)
-{
-	__u8 buf[4 + 64 + 1 + 2 * TPM_NAME_LEN + 4], block[TPM_SHA384_LEN];
-	size_t label_len = strlen(label), done = 0, off, n;
-	int ret = 0;
-	__u32 i;
-
-	if (label_len > 64 || u_len > TPM_NAME_LEN ||
-	    v_len > TPM_NAME_LEN || out_len > 4096)
-		return -EINVAL;
-	for (i = 1; done < out_len; i++) {
-		put_be32(buf, i);
-		off = 4;
-		memcpy(buf + off, label, label_len);
-		off += label_len;
-		buf[off++] = 0;
-		if (u_len)
-			memcpy(buf + off, ctx_u, u_len);
-		off += u_len;
-		if (v_len)
-			memcpy(buf + off, ctx_v, v_len);
-		off += v_len;
-		put_be32(buf + off, (__u32)(out_len * 8));
-		off += 4;
-		if (hmac_sha384(key, key_len, buf, off, block)) {
-			ret = -EIO;
-			break;
-		}
-		n = min(out_len - done, sizeof(block));
+		n = min(out_len - done, block_len);
 		memcpy(out + done, block, n);
 		done += n;
 	}
@@ -606,67 +587,36 @@ int tpm_kdfe(const __u8 z[TPM_P384_BYTES], const char *label,
 	return ret;
 }
 
-int tpm_credential_protect(const __u8 seed[32],
+int tpm_credential_protect(__u16 hash, __u16 aes_bits, const __u8 *seed,
 			   const __u8 name[TPM_NAME_LEN],
 			   const __u8 credential[TPM_CREDENTIAL_LEN],
-			   __u8 out[TPM_ID_OBJECT_LEN])
+			   __u8 out[TPM_ID_OBJECT_SHA384_LEN], size_t *out_len)
 {
 	__u8 plain[2 + TPM_CREDENTIAL_LEN], enc[sizeof(plain)];
-	__u8 mac_in[sizeof(enc) + TPM_NAME_LEN], mac[32];
-	__u8 sym_key[16], hmac_key[32];
+	__u8 mac_in[sizeof(enc) + TPM_NAME_LEN], mac[CRYPTO_SHA384_LEN];
+	__u8 sym_key[32], hmac_key[CRYPTO_SHA384_LEN];
+	size_t mac_len = hash_len(hash);
 	int ret = -EIO;
 
-	if (tpm_kdfa(seed, 32, "STORAGE", name, TPM_NAME_LEN,
-		     NULL, 0, sym_key, sizeof(sym_key)))
+	if (!mac_len || (aes_bits != 128 && aes_bits != 256))
+		return -EINVAL;
+	if (tpm_kdfa(hash, seed, mac_len, "STORAGE", name, TPM_NAME_LEN,
+		     NULL, 0, sym_key, aes_bits / 8))
 		goto out;
 	put_be16(plain, TPM_CREDENTIAL_LEN);
 	memcpy(plain + 2, credential, TPM_CREDENTIAL_LEN);
-	if (aes128_cfb_encrypt(sym_key, plain, sizeof(plain), enc) ||
-	    tpm_kdfa(seed, 32, "INTEGRITY", NULL, 0, NULL, 0, hmac_key,
-		     sizeof(hmac_key)))
+	if (aes_cfb_encrypt(aes_bits, sym_key, plain, sizeof(plain), enc) ||
+	    tpm_kdfa(hash, seed, mac_len, "INTEGRITY", NULL, 0, NULL, 0,
+		     hmac_key, mac_len))
 		goto out;
 	memcpy(mac_in, enc, sizeof(enc));
 	memcpy(mac_in + sizeof(enc), name, TPM_NAME_LEN);
-	if (hmac_sha256(hmac_key, sizeof(hmac_key), mac_in,
-			sizeof(mac_in), mac))
+	if (hmac(hash, hmac_key, mac_len, mac_in, sizeof(mac_in), mac))
 		goto out;
-	put_be16(out, 32);
-	memcpy(out + 2, mac, 32);
-	memcpy(out + 34, enc, sizeof(enc));
-	ret = 0;
-out:
-	memzero_explicit(plain, sizeof(plain));
-	memzero_explicit(sym_key, sizeof(sym_key));
-	memzero_explicit(hmac_key, sizeof(hmac_key));
-	return ret;
-}
-
-int tpm_credential_protect_sha384(const __u8 seed[TPM_SHA384_LEN],
-				  const __u8 name[TPM_NAME_LEN],
-				  const __u8 credential[TPM_CREDENTIAL_LEN],
-				  __u8 out[TPM_ID_OBJECT_SHA384_LEN])
-{
-	__u8 plain[2 + TPM_CREDENTIAL_LEN], enc[sizeof(plain)];
-	__u8 mac_in[sizeof(enc) + TPM_NAME_LEN], mac[TPM_SHA384_LEN];
-	__u8 sym_key[32], hmac_key[TPM_SHA384_LEN];
-	int ret = -EIO;
-
-	if (tpm_kdfa_sha384(seed, TPM_SHA384_LEN, "STORAGE", name,
-			    TPM_NAME_LEN, NULL, 0, sym_key, sizeof(sym_key)))
-		goto out;
-	put_be16(plain, TPM_CREDENTIAL_LEN);
-	memcpy(plain + 2, credential, TPM_CREDENTIAL_LEN);
-	if (aes256_cfb_encrypt(sym_key, plain, sizeof(plain), enc) ||
-	    tpm_kdfa_sha384(seed, TPM_SHA384_LEN, "INTEGRITY", NULL, 0, NULL,
-			    0, hmac_key, sizeof(hmac_key)))
-		goto out;
-	memcpy(mac_in, enc, sizeof(enc));
-	memcpy(mac_in + sizeof(enc), name, TPM_NAME_LEN);
-	if (hmac_sha384(hmac_key, sizeof(hmac_key), mac_in,
-			sizeof(mac_in), mac))
-		goto out;
-	tpm_put2b(out, mac, sizeof(mac));
-	memcpy(out + 2 + sizeof(mac), enc, sizeof(enc));
+	put_be16(out, (__u16)mac_len);
+	memcpy(out + 2, mac, mac_len);
+	memcpy(out + 2 + mac_len, enc, sizeof(enc));
+	*out_len = 2 + mac_len + sizeof(enc);
 	ret = 0;
 out:
 	memzero_explicit(plain, sizeof(plain));

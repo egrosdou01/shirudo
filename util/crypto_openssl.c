@@ -539,8 +539,8 @@ int hmac_sha384(const __u8 *key, size_t key_len,
 	return hmac("SHA384", key, key_len, data, len, out, CRYPTO_SHA384_LEN);
 }
 
-int aes128_cfb_encrypt(const __u8 key[16], const __u8 *in,
-		       size_t len, __u8 *out)
+static int aes_cfb_encrypt(const EVP_CIPHER *cipher, const __u8 *key,
+			   const __u8 *in, size_t len, __u8 *out)
 {
 	EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
 	int n = 0, fin = 0, ret = -EIO;
@@ -548,7 +548,7 @@ int aes128_cfb_encrypt(const __u8 key[16], const __u8 *in,
 
 	if (!ctx || len > INT_MAX)
 		goto out;
-	if (EVP_EncryptInit_ex(ctx, EVP_aes_128_cfb128(), NULL, key, iv) == 1 &&
+	if (EVP_EncryptInit_ex(ctx, cipher, NULL, key, iv) == 1 &&
 	    EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
 	    EVP_EncryptUpdate(ctx, out, &n, in, (int)len) == 1 &&
 	    EVP_EncryptFinal_ex(ctx, out + n, &fin) == 1 &&
@@ -559,24 +559,16 @@ out:
 	return ret;
 }
 
+int aes128_cfb_encrypt(const __u8 key[16], const __u8 *in,
+		       size_t len, __u8 *out)
+{
+	return aes_cfb_encrypt(EVP_aes_128_cfb128(), key, in, len, out);
+}
+
 int aes256_cfb_encrypt(const __u8 key[32], const __u8 *in,
 		       size_t len, __u8 *out)
 {
-	EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-	int n = 0, fin = 0, ret = -EIO;
-	__u8 iv[16] = {};
-
-	if (!ctx || len > INT_MAX)
-		goto out;
-	if (EVP_EncryptInit_ex(ctx, EVP_aes_256_cfb128(), NULL, key, iv) == 1 &&
-	    EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
-	    EVP_EncryptUpdate(ctx, out, &n, in, (int)len) == 1 &&
-	    EVP_EncryptFinal_ex(ctx, out + n, &fin) == 1 &&
-	    (size_t)n + (size_t)fin == len)
-		ret = 0;
-out:
-	EVP_CIPHER_CTX_free(ctx);
-	return ret;
+	return aes_cfb_encrypt(EVP_aes_256_cfb128(), key, in, len, out);
 }
 
 int rsa_oaep_encrypt(const __u8 *n, size_t n_len, __u32 e,

@@ -870,11 +870,13 @@ Attestation, event logs, and TPM
        name of either hash has a public area of 4 bytes or more; a writer's
        authorization takes a nonce of 1 to 64 bytes
    * - ``tpm-kdf``
-     - ``tpm_kdfa()``, ``tpm_kdfa_sha384()``, ``tpm_kdfe()``,
-       ``tpm_credential_protect()``, ``tpm_credential_protect_sha384()``
-     - Labels up to 66 bytes, outputs up to 64, any context
-     - Reads and writes only what it is given; an oversized context or
-       party is refused
+     - ``tpm_kdfa()``, ``tpm_kdfe()``, ``tpm_credential_protect()``
+     - Every hash and AES key size, labels up to 66 bytes, outputs up to
+       64, any context, SHA-256, SHA-384, HMAC and AES as any result
+     - Reads and writes only what it is given, a credential blob of the
+       size its hash makes; an oversized context or party, a hash other
+       than SHA-256 and SHA-384 and an AES key of other than 128 or 256
+       bits are refused
    * - ``tpm-pcr-reply``
      - ``pcr_reply_selection()`` of :src:`util/tpm.c`
      - Every mask; every reply the tpm2-tss unmarshaler accepts, of up to

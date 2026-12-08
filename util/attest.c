@@ -1970,16 +1970,15 @@ int attest_challenge_make(const char *evidence, size_t len,
 		    rsa_oaep_encrypt(pub.n, pub.n_len, pub.rsa_exponent,
 				     "IDENTITY", sizeof("IDENTITY"), seed, 32,
 				     secret, sizeof(secret), &secret_len) ||
-		    tpm_credential_protect(seed, ak_name, credential, blob))
+		    tpm_credential_protect(TPM_ALG_SHA256, 128, seed, ak_name,
+					   credential, blob, &blob_len))
 			goto out;
-		blob_len = TPM_ID_OBJECT_LEN;
 	} else {
 		if (credential_seed(&pub, seed, secret) ||
-		    tpm_credential_protect_sha384(seed, ak_name, credential,
-						  blob))
+		    tpm_credential_protect(TPM_ALG_SHA384, 256, seed, ak_name,
+					   credential, blob, &blob_len))
 			goto out;
 		secret_len = 4 + 2 * TPM_P384_BYTES;
-		blob_len = TPM_ID_OBJECT_SHA384_LEN;
 	}
 
 	*cap = 4096;
