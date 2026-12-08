@@ -7,9 +7,11 @@
 #
 #   upatches/java-pqc-tls/build.sh [--jar-only] <version> [bpm build options...]
 #
-# Needs a JDK 11 or newer (javac and jar on PATH) and the libraries that
+# Needs a JDK 24 or newer (javac and jar on PATH) and the libraries that
 # libs.sha256 pins, in LIBS (target/libs by default): run fetch-libs.sh
-# first. The jar runs on a JVM of release 8 or newer.
+# first. The jar runs on a JVM of release 8 or newer: the rewrite with the
+# Class-File API, under src24, is compiled for release 24 and loaded only
+# on a JVM that has it.
 
 set -eu
 
@@ -43,6 +45,7 @@ mkdir -p target/classes/boot target/classes/impl target/classes/agent target/sta
 javac --release 8 -Xlint:-options -d target/classes/boot src/com/shirudo/pqctls/boot/*.java
 javac --release 8 -Xlint:-options -cp "$asm:$bcprov:$bcutil:$bctls" -d target/classes/impl \
 	src/com/shirudo/pqctls/impl/*.java
+javac --release 24 -cp target/classes/impl -d target/classes/impl src24/com/shirudo/pqctls/impl/*.java
 javac --release 8 -Xlint:-options -d target/classes/agent src/com/shirudo/pqctls/PqcTlsAgent.java
 
 lib=target/stage/com/shirudo/pqctls/lib

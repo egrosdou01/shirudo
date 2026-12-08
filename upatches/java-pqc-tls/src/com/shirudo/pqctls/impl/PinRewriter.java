@@ -3,83 +3,48 @@
 package com.shirudo.pqctls.impl;
 
 import java.lang.instrument.ClassFileTransformer;
-import java.security.ProtectionDomain;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /*
  * Prepends "provider = Redirect.x(protocol, provider)" to the two
  * SSLContext.getInstance overloads that take a provider. The method
- * bodies gain straight-line code at their start and nothing else, so the
- * stack map frames stay valid.
+ * bodies gain straight-line code at their start and nothing else.
+ *
+ * A JVM of release 24 or newer rewrites with its own Class-File API,
+ * which reads every class file of that JVM, the releases after this
+ * agent was built included. An older one rewrites with ASM, which reads
+ * the class files of releases 8 to 23.
  */
-final class PinRewriter implements ClassFileTransformer {
-	private static final String TARGET = "javax/net/ssl/SSLContext";
-	private static final String REDIRECT = "com/shirudo/pqctls/boot/Redirect";
-	private static final String BY_NAME =
-		"(Ljava/lang/String;Ljava/lang/String;)Ljavax/net/ssl/SSLContext;";
-	private static final String BY_OBJECT =
-		"(Ljava/lang/String;Ljava/security/Provider;)Ljavax/net/ssl/SSLContext;";
+abstract class PinRewriter implements ClassFileTransformer {
+	static final String TARGET = "javax/net/ssl/SSLContext";
+	static final String REDIRECT = "com/shirudo/pqctls/boot/Redirect";
+	static final String BY_NAME = "(Ljava/lang/String;Ljava/lang/String;)Ljavax/net/ssl/SSLContext;";
+	static final String BY_OBJECT = "(Ljava/lang/String;Ljava/security/Provider;)Ljavax/net/ssl/SSLContext;";
+	static final String NAME_DESC = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
+	static final String OBJECT_DESC = "(Ljava/lang/String;Ljava/security/Provider;)Ljava/security/Provider;";
+	private static final int CLASS_FILE_API = 24;
 
 	volatile int patched;
 	volatile Throwable failure;
 
-	@Override
-	public byte[] transform(ClassLoader loader, String className, Class<?> redefining,
-				ProtectionDomain domain, byte[] bytes) {
-		if (!TARGET.equals(className))
-			return null;
+	/* What rewrites SSLContext, for the line the agent logs. */
+	abstract String with();
+
+	/* "1.8" up to Java 8, "9", "24" and so on from Java 9. */
+	static int feature() {
+		String v = System.getProperty("java.specification.version");
 
 		try {
-			final int[] count = { 0 };
-			ClassReader reader = new ClassReader(bytes);
-			ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
-
-			reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
-				@Override
-				public MethodVisitor visitMethod(int access, String name, String desc,
-								 String sig, String[] exc) {
-					MethodVisitor mv = super.visitMethod(access, name, desc, sig, exc);
-					final String method;
-					final String methodDesc;
-
-					if (!name.equals("getInstance"))
-						return mv;
-					if (desc.equals(BY_NAME)) {
-						method = "name";
-						methodDesc = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
-					} else if (desc.equals(BY_OBJECT)) {
-						method = "provider";
-						methodDesc = "(Ljava/lang/String;Ljava/security/Provider;)Ljava/security/Provider;";
-					} else {
-						return mv;
-					}
-					return new MethodVisitor(Opcodes.ASM9, mv) {
-						@Override
-						public void visitCode() {
-							super.visitCode();
-							visitVarInsn(Opcodes.ALOAD, 0);
-							visitVarInsn(Opcodes.ALOAD, 1);
-							visitMethodInsn(Opcodes.INVOKESTATIC, REDIRECT,
-									method, methodDesc, false);
-							visitVarInsn(Opcodes.ASTORE, 1);
-							count[0]++;
-						}
-					};
-				}
-			}, 0);
-			if (count[0] != 2)
-				throw new IllegalStateException("SSLContext.getInstance: patched " + count[0]
-								+ " overloads, expected 2");
-			patched = count[0];
-			return writer.toByteArray();
-		} catch (Throwable t) {
-			/* The JVM swallows what a transformer throws. */
-			failure = t;
-			return null;
+			return Integer.parseInt(v.startsWith("1.") ? v.substring(2) : v);
+		} catch (NumberFormatException e) {
+			throw new IllegalStateException("java.specification.version is " + v, e);
 		}
+	}
+
+	static PinRewriter forThisJvm() throws ReflectiveOperationException {
+		if (feature() < CLASS_FILE_API)
+			return new AsmPinRewriter();
+		/* Compiled for release 24, so loaded only on a JVM that has the API. */
+		return (PinRewriter) Class.forName("com.shirudo.pqctls.impl.ClassFilePinRewriter")
+			.getDeclaredConstructor().newInstance();
 	}
 }

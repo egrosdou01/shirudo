@@ -195,7 +195,26 @@ for jdk in $jdks; do
 	printf '  info baseline, no agent: provider %s, key exchange %s\n' \
 		"$(sed -n 's/.*provider=\([A-Za-z]*\).*/\1/p' "$work/probe.out")" "$base"
 
-	# 2. With the agent, every way to reach TLS ends on BCJSSE and the hybrid group.
+	# 2. A JDK of release 24 or newer rewrites SSLContext with its own
+	# Class-File API, which reads its class files whatever ASM knows.
+	case $ver in
+	1.*) feature=${ver#1.} ;;
+	*) feature=$ver ;;
+	esac
+	feature=${feature%%[!0-9]*}
+	if [ "$feature" -ge 24 ]; then
+		with="the Class-File API"
+	else
+		with=ASM
+	fi
+	JAVA_TOOL_OPTIONS=$agent "$jdk/bin/java" -version >"$work/version.out" 2>&1 || true
+	if grep -q "SSLContext rewritten with $with\$" "$work/version.out"; then
+		ok "agent, release $feature: SSLContext rewritten with $with"
+	else
+		bad "agent, release $feature: not rewritten with $with: $(grep java-pqc-tls "$work/version.out")"
+	fi
+
+	# 3. With the agent, every way to reach TLS ends on BCJSSE and the hybrid group.
 	for mode in default tls pinned pinned-obj; do
 		serve X25519MLKEM768:X25519 1
 		probe "$jdk" "$agent" "$mode"
@@ -224,7 +243,7 @@ for jdk in $jdks; do
 		esac
 	done
 
-	# 3. Prefer mode keeps working against a peer with no hybrid group.
+	# 4. Prefer mode keeps working against a peer with no hybrid group.
 	serve X25519 1
 	probe "$jdk" "$agent" tls
 	reap
@@ -242,7 +261,7 @@ for jdk in $jdks; do
 		;;
 	esac
 
-	# 4. Strict mode refuses it, and still takes a hybrid server.
+	# 5. Strict mode refuses it, and still takes a hybrid server.
 	serve X25519 1
 	probe "$jdk" "$strict" tls
 	reap
@@ -260,7 +279,7 @@ for jdk in $jdks; do
 		bad "strict, hybrid-only server: rc=$rc key '$(peer_key 1)' $(cat "$work/probe.out")"
 	fi
 
-	# 5. Attach to a JVM that runs: new handshakes change, the earlier one did not.
+	# 6. Attach to a JVM that runs: new handshakes change, the earlier one did not.
 	serve X25519MLKEM768:X25519 2
 	probe "$jdk" "" late "$jar"
 	reap
@@ -273,7 +292,7 @@ for jdk in $jdks; do
 		bad "late attach: rc=$rc before '$b' after '$a' $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
 	fi
 
-	# 6. Another agent retransforms SSLContext: the pin rewrite must survive it.
+	# 7. Another agent retransforms SSLContext: the pin rewrite must survive it.
 	serve X25519MLKEM768:X25519 1
 	probe "$jdk" "$agent" retransform "$work/retransformer.jar"
 	reap
@@ -284,7 +303,7 @@ for jdk in $jdks; do
 		bad "retransform: rc=$rc key '$(peer_key 1)' $(tr '\n' ' ' <"$work/probe.out")"
 	fi
 
-	# 7. An application with its own BouncyCastle on the class path is left alone.
+	# 8. An application with its own BouncyCastle on the class path is left alone.
 	serve X25519MLKEM768:X25519 1
 	probe "$jdk" "$agent" app-bc
 	reap
@@ -295,7 +314,7 @@ for jdk in $jdks; do
 		bad "app-bc: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
 	fi
 
-	# 8. A JVM as the server: OpenSSL is the client.
+	# 9. A JVM as the server: OpenSSL is the client.
 	for want in X25519MLKEM768 X25519; do
 		jserve "$jdk" "$strict" "$work/server.p12"
 		"$openssl" s_client -connect "127.0.0.1:$port" -groups "$want" -brief </dev/null \
@@ -316,7 +335,7 @@ for jdk in $jdks; do
 		fi
 	done
 
-	# 9. The default context has the key of javax.net.ssl.keyStore, as the
+	# 10. The default context has the key of javax.net.ssl.keyStore, as the
 	# JDK's own has. A client sends its certificate to a server that
 	# requires one, which a TLS 1.3 client learns only after its handshake:
 	# read it off the server.
@@ -341,7 +360,7 @@ for jdk in $jdks; do
 		bad "default context, JVM server: $(tr '\n' ' ' <"$work/jserver.out") $(tail -3 "$work/client.out" | tr '\n' ' ')"
 	fi
 
-	# 10. Attach after SunJSSE built the default context: the agent builds
+	# 11. Attach after SunJSSE built the default context: the agent builds
 	# it again on BCJSSE, with the key store.
 	serve X25519MLKEM768:X25519 2 -Verify 1 -CAfile "$work/cert.pem"
 	probe "$jdk" "$keystore" late-default "$jar"
@@ -405,7 +424,7 @@ for jdk in $jdks; do
 		bad "late attach, strict: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
 	fi
 
-	# 11. Strict mode holds against what the application asks for: TLS 1.2
+	# 12. Strict mode holds against what the application asks for: TLS 1.2
 	# by the name of the context or on the socket, and a classical group in
 	# the property or in the socket's parameters.
 	serve X25519MLKEM768:X25519 1
@@ -463,7 +482,7 @@ for jdk in $jdks; do
 		bad "prefer, TLS 1.2 server: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
 	fi
 
-	# 12. An EC key in a key manager of the JDK's default algorithm,
+	# 13. An EC key in a key manager of the JDK's default algorithm,
 	# SunX509, as applications make one. BCJSSE asks for a TLS 1.3 key as
 	# "EC/secp256r1", which SunJSSE's key manager does not know.
 	jserve "$jdk" "$agent" "$work/ec.p12"

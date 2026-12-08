@@ -177,7 +177,7 @@ public final class Installer {
 		 * them. The transformer stays registered: another agent that retransforms
 		 * SSLContext starts from the original bytes, and this runs over them again.
 		 */
-		PinRewriter rewriter = new PinRewriter();
+		PinRewriter rewriter = PinRewriter.forThisJvm();
 
 		inst.addTransformer(rewriter, true);
 		inst.retransformClasses(SSLContext.class);
@@ -198,6 +198,6 @@ public final class Installer {
 		}
 
 		System.err.println("java-pqc-tls: BCJSSE " + jsse.getInfo() + " is the first TLS provider, mode "
-				   + mode);
+				   + mode + ", SSLContext rewritten with " + rewriter.with());
 	}
 }

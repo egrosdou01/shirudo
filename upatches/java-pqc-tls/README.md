@@ -28,7 +28,10 @@ When a JVM starts with the agent, or the agent is attached to it:
    `SunJSSE` by name or by object gets `BCJSSE` when that provider
    implements the protocol. Every other provider is left alone. The
    rewrite stays registered as a transformer, so another agent that
-   retransforms `SSLContext` does not undo it.
+   retransforms `SSLContext` does not undo it. A JVM of release 24 or
+   newer rewrites with its own Class-File API, which reads the class
+   files of its release whatever release came after the agent's build;
+   an older JVM rewrites with ASM, which reads releases 8 to 28.
 
 The default `SSLContext`, which `HttpsURLConnection` and the default
 socket factories use, then comes from BCJSSE as well. The JVM builds it
@@ -92,7 +95,7 @@ A JVM that cannot get the policy does not run without it.
 
 ## Build
 
-The build needs a JDK of release 11 or newer on `PATH` and the jars that
+The build needs a JDK of release 24 or newer on `PATH` and the jars that
 `libs.sha256` pins. `fetch-libs.sh` takes them from Maven Central and
 refuses any file whose SHA-256 differs, and `build.sh` checks the
 digests again:
@@ -105,7 +108,9 @@ upatches/java-pqc-tls/build.sh 0.1.0 --keys-dir <keys>
 
 The second command writes `java-pqc-tls.jar`, 7.8 MB of the 16 MiB a
 `.upatch` may have. The third builds the package, `java-pqc-tls-0.1.0.bee`.
-The jar holds Java 8 bytecode and was run on JDK 21 and 25.
+The jar holds Java 8 bytecode, and release 24 bytecode for the rewrite
+with the Class-File API, which only a JVM of release 24 or newer loads.
+It was run on JDK 21 and 25.
 
 The Beefile has no `[upatches.tree]` entry, so `tools/put-shields`
 leaves the package out: its build needs the network for the libraries.
@@ -127,6 +132,8 @@ JDKS="<jdk 21 home> <jdk 25 home>" upatches/java-pqc-tls/test/run-tests.sh
 
 For each JDK it checks that:
 
+- a JDK of release 24 or newer rewrites `SSLContext` with the
+  Class-File API, and an older one with ASM;
 - all four ways to reach TLS (`HttpsURLConnection`,
   `getInstance("TLS")`, pinned to `"SunJSSE"` by name, pinned by object)
   negotiate `X25519MLKEM768` on BCJSSE;
@@ -160,6 +167,9 @@ All 66 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
 BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
 them on macOS arm64 with OpenSSL 3.6.1. They passed as well on the test
 VM, with OpenSSL 3.5.5, on the jar that `shirudo upatch load` installed.
+With the rewrite through the Class-File API, the 34 cases of JDK
+25.0.5.1 passed on Linux x86-64 with OpenSSL 3.5.5; it was not run on
+JDK 21 again, where the agent still rewrites with ASM.
 
 Two applications ran with the agent on both JDKs:
 
