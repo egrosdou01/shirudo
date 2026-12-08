@@ -233,14 +233,14 @@ Settings
        that does not begin with ``device:`` is refused with ``EACCES``.
        Read from the same two files as ``tpm.owner_auth``.
    * - ``tls.classical_hosts``
-     - HTTPS hosts that may negotiate a classical key exchange in addition
-       to the hybrid ML-KEM groups: ``secp384r1`` and ``secp521r1`` are
-       offered first, then ``X25519`` and ``secp256r1``, and the server
-       picks. Every other host is held to ``SecP384r1MLKEM1024``,
-       ``X25519MLKEM768`` and ``SecP256r1MLKEM768``.
-       Each host, redirect targets included, must be listed by its exact
-       name, compared without case. IP addresses cannot be listed. A
-       classical handshake is logged as a warning.
+     - HTTPS hosts that may negotiate ``secp384r1``, ``secp521r1`` or
+       ``X25519`` key exchange in addition to the hybrid ML-KEM groups.
+       shirudo sends a key share for ``secp384r1``, which a server that
+       has the curve can select without a second round trip. Every other
+       host is held to ``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and
+       ``SecP256r1MLKEM768``. Each host, redirect targets included, must
+       be listed by its exact name, compared without case. IP addresses
+       cannot be listed. A classical handshake is logged as a warning.
    * - ``map_export.json_path``
      - ``upatch map --all`` appends each decoded map as one JSON line to
        this file.

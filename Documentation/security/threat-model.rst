@@ -1304,9 +1304,8 @@ The transport is TLS 1.3 only, with the hybrid groups
 ``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and ``SecP256r1MLKEM768``
 and certificate verification. ``tls.classical_hosts`` in the runtime
 image's bootstrap settings opts exact host names into the classical
-groups ``secp384r1`` and ``secp521r1``, then ``X25519`` and
-``secp256r1``, as well, and shirudo logs a warning when one is
-negotiated.
+groups ``secp384r1``, ``secp521r1`` and ``X25519`` as well, and shirudo
+logs a warning when one is negotiated.
 
 A registry can still withhold or replay signed content (R8), and the
 environment of the bpm units selects parts of the transport (U3).
@@ -1833,8 +1832,9 @@ R8 Registry withholding and replay
 R9 Classical pieces
    The WebPKI certificates of registries and collectors authenticate
    the transport, not the artifacts. Hosts opted into
-   ``tls.classical_hosts`` get a classical key exchange. An adversary
-   that records this traffic and later breaks X25519 or P-256, with a
+   ``tls.classical_hosts`` get a classical key exchange over P-384,
+   P-521 or X25519, whichever the server selects. An adversary that
+   records this traffic and later breaks the curve it used, with a
    quantum computer or through cryptanalysis, can decrypt it. The
    attestation key is ECDSA P-384, because TPM chips in deployed
    machines sign with nothing post-quantum, the NV writer's

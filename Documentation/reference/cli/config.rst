@@ -128,7 +128,7 @@ The command prints:
    tpm.tcti = device:/dev/tpmrm0  # from runtime image
 
    # Exact DNS hosts that may use classical TLS key exchange,
-   # P-384 and P-521 offered before X25519 and P-256.
+   # on P-384, P-521 or X25519.
    # Targets honor this only from the immutable runtime image;
    # operators use the root-managed /etc/shirudo/shirudo.conf.
    # Leave empty for hybrid-only TLS.

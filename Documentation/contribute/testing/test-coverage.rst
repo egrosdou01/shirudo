@@ -957,7 +957,13 @@ signed config image.
        quote attribute and a body JSON cannot carry
    * - ``t8005-tls-policy``
      - TLS 1.3 with a hybrid ML-KEM group only, the key shares the
-       client sends and the group a server selects
+       client sends and the group a server selects. For a host in
+       ``tls.classical_hosts``: the ``secp384r1`` key share, the group
+       a server ends up with, a hybrid group before ``secp384r1`` and
+       ``secp384r1`` before ``X25519``, the fallback
+       to ``secp521r1`` or ``X25519`` where the server has nothing else,
+       the refusal of ``secp256r1`` alone, and that the name's address is
+       not covered
    * - ``t8006-otel-transport``
      - OTLP environment variables, headers and limits
    * - ``t8007-keepalive-fixtures``

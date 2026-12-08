@@ -32,13 +32,17 @@
  * Hybrid-first exception list; default policy below remains hybrid-only.
  * The client sends key shares for the first two groups. Without the
  * second one, a server that only supports X25519MLKEM768 would need a
- * HelloRetryRequest. A listed host is offered P-384 and P-521 before the
- * 256-bit curves; the server picks the group.
+ * HelloRetryRequest.
+ *
+ * A server without a hybrid group commonly takes the classical group it
+ * finds a key share for, whatever the order of the list, so the share is
+ * for secp384r1. secp521r1 and X25519 are for a server without that
+ * curve.
  */
 #define TLS_GROUPS \
 	"*SecP384r1MLKEM1024:*X25519MLKEM768:SecP256r1MLKEM768"
 #define TLS_CLASSICAL_GROUPS \
-	TLS_GROUPS ":secp384r1:secp521r1:X25519:secp256r1"
+	TLS_GROUPS ":*secp384r1:secp521r1:X25519"
 
 static bool tls_group_is_hybrid(const char *group)
 {
