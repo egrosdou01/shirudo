@@ -11,7 +11,8 @@ package, appends it to the upatch tree the target follows, shows its
 effect on the target and in the backend, and takes it back. The packages
 are the ones under :src:`upatches/`: shields that block a kernel and a
 JDK vulnerability, a sandbox around a web server, observability of what
-the target runs, and a TLS server held to key exchanges with ML-KEM.
+the target runs, and a TLS server and the JVMs held to key exchanges
+with ML-KEM.
 
 .. toctree::
    :titlesonly:
@@ -20,3 +21,4 @@ the target runs, and a TLS server held to key exchanges with ML-KEM.
    system-hardening
    runtime-observability
    post-quantum-tls
+   post-quantum-java

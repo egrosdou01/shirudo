@@ -123,10 +123,9 @@ It was run on JDK 21 and 25.
 
 The Beefile has no `[upatches.tree]` entry, so `tools/put-shields`
 leaves the package out: its build needs the network for the libraries.
-To roll the package out through a upatch tree, add an entry with a
-selector for the nodes that should have it, as
-`Documentation/start/guides/post-quantum-tls.rst` does for
-`tls-pqc-kex`.
+To roll the package out through a upatch tree, add an entry, as
+`Documentation/start/guides/post-quantum-java.rst` does on the test VM,
+with a selector for the nodes that should have it.
 
 ## Test
 

@@ -303,6 +303,10 @@ to take the policy fully. The package's ``README.md`` gives the modes,
 the limits and the build, and ``test/run-tests.sh`` runs the agent
 against OpenSSL on one or several JDKs and reads the negotiated group
 from OpenSSL's side.
+``t9113-shield-rollout`` takes it through a tree to a node and back,
+against the peers ``t9115`` checks ``tls-pqc-kex`` with
+(:ref:`testing-shield`), and :doc:`/start/guides/post-quantum-java`
+takes it through the same steps by hand on the test VM.
 
 Related
 -------
