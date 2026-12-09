@@ -2,11 +2,14 @@
 // Copyright (c) 2026 Authors of shirudo
 
 import com.sun.tools.attach.VirtualMachine;
+import java.io.FileInputStream;
 import java.lang.management.ManagementFactory;
 import java.net.URI;
+import java.security.KeyStore;
 import java.security.Provider;
 import java.security.Security;
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -25,6 +28,7 @@ import javax.net.ssl.SSLSocket;
  * protocols   "TLS", with the protocols of args[2] enabled on the socket
  * groups-property    "TLS", after the application set jdk.tls.namedGroups to args[2]
  * groups-parameters  "TLS", with the groups of args[2] in the socket's SSLParameters
+ * client-key  "TLS", with the key of the key store args[2] in a key manager of the JDK's default algorithm
  * pinned      SSLContext.getInstance("TLS", "SunJSSE")
  * pinned-obj  SSLContext.getInstance("TLS", <the SunJSSE Provider>)
  * late        a handshake, then the agent, args[2], attached to this JVM, then a handshake
@@ -134,6 +138,21 @@ public final class Probe {
 					s.setSSLParameters(p);
 				});
 				break;
+			case "client-key": {
+				KeyStore ks = KeyStore.getInstance("PKCS12");
+
+				try (FileInputStream in = new FileInputStream(args[2])) {
+					ks.load(in, "changeit".toCharArray());
+				}
+
+				KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+				SSLContext ctx = SSLContext.getInstance("TLS");
+
+				kmf.init(ks, "changeit".toCharArray());
+				ctx.init(kmf.getKeyManagers(), null, null);
+				handshake("client-key", ctx, port);
+				break;
+			}
 			case "pinned":
 				handshake("pinned", context("TLS", "SunJSSE"), port);
 				break;

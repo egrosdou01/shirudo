@@ -69,12 +69,17 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/pqctls-test.XXXXXX")
 command -v nc >/dev/null || die "nc not found"
 
 # A self-signed certificate for the OpenSSL server, a key store for the
-# JVM server, and a trust store for the JVM clients.
+# JVM server, a trust store for the JVM clients, and a second key store
+# with an EC key.
 "$openssl" req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 2 \
 	-subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 2>/dev/null ||
 	die "cannot make a certificate"
 "$openssl" pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/server.p12" \
 	-passout pass:changeit 2>/dev/null || die "cannot make a key store"
+"$openssl" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$work/eckey.pem" \
+	-out "$work/eccert.pem" -days 2 -subj /CN=localhost 2>/dev/null || die "cannot make an EC certificate"
+"$openssl" pkcs12 -export -inkey "$work/eckey.pem" -in "$work/eccert.pem" -out "$work/ec.p12" \
+	-passout pass:changeit 2>/dev/null || die "cannot make an EC key store"
 
 first=
 for jdk in $jdks; do
@@ -414,6 +419,30 @@ for jdk in $jdks; do
 		ok "prefer, server with TLS 1.2 alone: TLS 1.2"
 	else
 		bad "prefer, TLS 1.2 server: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
+	fi
+
+	# 12. An EC key in a key manager of the JDK's default algorithm,
+	# SunX509, as applications make one. BCJSSE asks for a TLS 1.3 key as
+	# "EC/secp256r1", which SunJSSE's key manager does not know.
+	jserve "$jdk" "$agent" "$work/ec.p12"
+	"$openssl" s_client -connect "127.0.0.1:$port" -groups X25519MLKEM768 -brief </dev/null \
+		>"$work/client.out" 2>&1 || true
+	reap
+	if grep -q "$hybrid" "$work/client.out" && grep -q 'Signature type: ecdsa_secp256r1_sha256' "$work/client.out" &&
+	   grep -q 'SERVED provider=BCJSSE' "$work/jserver.out"; then
+		ok "JVM server, EC key in a SunX509 key manager: serves on TLS 1.3"
+	else
+		bad "JVM server, EC key: $(tr '\n' ' ' <"$work/jserver.out" | head -c 300) $(tail -3 "$work/client.out" | tr '\n' ' ')"
+	fi
+
+	serve X25519MLKEM768:X25519 1 -Verify 1 -CAfile "$work/eccert.pem"
+	probe "$jdk" "$agent" client-key "$work/ec.p12"
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'provider=BCJSSE' "$work/probe.out" &&
+	   grep -q 'Peer certificate' "$work/server.log" && [ "$(peer_key 1)" = X25519MLKEM768 ]; then
+		ok "client, EC key in a SunX509 key manager: sends its certificate"
+	else
+		bad "client, EC key: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(tail -2 "$work/server.log" | tr '\n' ' ')"
 	fi
 done
 

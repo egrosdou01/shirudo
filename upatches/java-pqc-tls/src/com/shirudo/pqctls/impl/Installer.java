@@ -119,6 +119,15 @@ public final class Installer {
 		/* BC itself stays unregistered: only BCJSSE is, which uses it by object. */
 		Provider crypto = new BouncyCastleProvider();
 		Provider jsse = new BouncyCastleJsseProvider(false, crypto);
+
+		/*
+		 * BCJSSE asks a key manager for a TLS 1.3 key by names such as
+		 * "EC/secp256r1". The key managers of SunJSSE do not know them and find
+		 * no EC key, and SunX509 is the algorithm the JDK names by default: let
+		 * its names lead to BCJSSE's own key manager.
+		 */
+		jsse.put("Alg.Alias.KeyManagerFactory.SUNX509", "X.509");
+		jsse.put("Alg.Alias.KeyManagerFactory.NEWSUNX509", "X.509");
 		/* Before anything is registered: an attach that fails here leaves the JVM as it was. */
 		SSLContext def = attached ? defaultToReplace(jsse) : null;
 

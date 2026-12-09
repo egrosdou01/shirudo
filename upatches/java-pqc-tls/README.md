@@ -37,6 +37,13 @@ on first use, and BCJSSE reads `javax.net.ssl.keyStore` and
 agent builds it again when SunJSSE built it before, and leaves a default
 that the application set itself.
 
+The agent also gives the names `SunX509` and `NewSunX509` to BCJSSE's
+key manager factory. BCJSSE asks a key manager for a TLS 1.3 key by
+algorithm and curve, such as `EC/secp256r1`. SunJSSE's key managers do
+not know these names, and `SunX509` is what
+`KeyManagerFactory.getDefaultAlgorithm()` returns, so an application
+that made its key manager that way would not find its EC key.
+
 BouncyCastle and ASM ride as nested jars that a private class loader
 reads, with the platform class loader as its parent, so they cannot
 clash with a copy of either in the application. A 1.5 KB helper rides on
@@ -140,9 +147,11 @@ For each JDK it checks that:
   provider stays first;
 - a JVM as the server, in `strict` mode, negotiates the hybrid group
   with an OpenSSL client and refuses one that offers X25519 alone or
-  TLS 1.2 alone.
+  TLS 1.2 alone;
+- an EC key in a key manager of the JDK's default algorithm serves a JVM
+  server and signs for a client certificate on TLS 1.3.
 
-All 54 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
+All 58 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
 BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
 them on macOS arm64 with OpenSSL 3.6.1. Not tested: Java 8, 11 and 17,
 loading the package through shirudo, and any application framework.
@@ -169,7 +178,10 @@ loading the package through shirudo, and any application framework.
   and logs a warning for each on the first handshake, and it can choose
   another cipher suite (the tests saw `TLS_CHACHA20_POLY1305_SHA256`). An
   application that depends on SunJSSE internals, `SSLContextImpl` or
-  `sun.security.ssl`, does not work with it. Test the application.
+  `sun.security.ssl`, does not work with it. A key manager that the
+  application wrote itself, or took from SunJSSE by naming the provider,
+  is asked for a TLS 1.3 key as `EC/secp256r1` and finds its EC key only
+  when it knows such names. Test the application.
 - The agent appends to the bootstrap class path, so the JVM prints
   `Sharing is only supported for boot loader classes` once at start and
   drops class data sharing for the application's classes.
