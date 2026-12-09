@@ -62,7 +62,10 @@ public final class PqcTlsAgent {
 		URL[] urls = new URL[PRIVATE.length];
 
 		dir.toFile().deleteOnExit();
-		inst.appendToBootstrapClassLoaderSearch(new JarFile(extract(dir, "boot.jar")));
+		/* The JVM takes the path of the jar and opens it itself. */
+		try (JarFile boot = new JarFile(extract(dir, "boot.jar"))) {
+			inst.appendToBootstrapClassLoaderSearch(boot);
+		}
 		for (int i = 0; i < PRIVATE.length; i++)
 			urls[i] = extract(dir, PRIVATE[i]).toURI().toURL();
 
