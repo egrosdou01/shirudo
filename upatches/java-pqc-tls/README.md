@@ -34,8 +34,10 @@ The default `SSLContext`, which `HttpsURLConnection` and the default
 socket factories use, then comes from BCJSSE as well. The JVM builds it
 on first use, and BCJSSE reads `javax.net.ssl.keyStore` and
 `javax.net.ssl.trustStore` for it as the JDK does. After an attach, the
-agent builds it again when SunJSSE built it before, and leaves a default
-that the application set itself.
+agent builds it again when SunJSSE built it before, and gives its socket
+factory to `HttpsURLConnection`, which keeps the factory of its first
+use. It leaves a default context and a socket factory that the
+application set itself.
 
 The agent also gives the names `SunX509` and `NewSunX509` to BCJSSE's
 key manager factory. BCJSSE asks a key manager for a TLS 1.3 key by
@@ -136,7 +138,10 @@ For each JDK it checks that:
   starts with them, while `prefer` still takes TLS 1.2 from a server
   that has nothing newer;
 - after an attach to a running JVM, the handshake before it keeps the
-  JDK's group and the one after it is hybrid;
+  JDK's group and the one after it is hybrid, `HttpsURLConnection`
+  follows unless the application set its own socket factory, a context
+  made before the attach stays with SunJSSE, and `strict` refuses a
+  classical-only server;
 - the default context has the key of `javax.net.ssl.keyStore`: a client
   on it sends its certificate and a JVM server on it serves, also when
   SunJSSE built it before an attach, and an attach leaves a default
@@ -151,7 +156,7 @@ For each JDK it checks that:
 - an EC key in a key manager of the JDK's default algorithm serves a JVM
   server and signs for a client certificate on TLS 1.3.
 
-All 58 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
+All 66 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
 BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
 them on macOS arm64 with OpenSSL 3.6.1. Not tested: Java 8, 11 and 17,
 loading the package through shirudo, and any application framework.
@@ -164,9 +169,14 @@ loading the package through shirudo, and any application framework.
   upatch loads. System services, containers and logins without a user
   manager need the `-javaagent` option in their own unit or command line
   (`Documentation/upatches/write/java-agents.rst`).
-- An attach reaches new handshakes only. A connection that is open, and
-  a pooled one, keeps its keys: restart the JVM. An agent stays in a JVM
-  until it exits.
+- An attach reaches the contexts made after it, the JDK's default
+  context and `HttpsURLConnection`. A context that the application made
+  before the attach stays with SunJSSE, in `strict` mode too, and so
+  does what holds one, such as an `HttpClient`, a server connector or a
+  connection pool. A connection that is open keeps its keys. Restart the
+  JVM to take the policy fully. An agent stays in a JVM until it exits.
+  JDK 21 and 25 print a warning at an attach and announce that a later
+  release allows one only with `-XX:+EnableDynamicAgentLoading`.
 - It covers JSSE. A library with its own TLS, such as Netty on tcnative,
   Conscrypt or a JNI binding to OpenSSL, does not go through
   `SSLContext` and is not changed.

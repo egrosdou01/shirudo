@@ -3,10 +3,17 @@
 package com.shirudo.pqctls.impl;
 
 import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.security.NoSuchAlgorithmException;
 import java.security.Provider;
 import java.security.Security;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 
@@ -100,6 +107,40 @@ public final class Installer {
 		return SSLContext.getInstance("Default", jsse);
 	}
 
+	/*
+	 * HttpsURLConnection keeps the socket factory of the default context from
+	 * its first use. After an attach, replace one that belongs to SunJSSE's
+	 * default context and no other: a factory the application set comes from
+	 * a context of its own, of the same class. Only the private field with
+	 * the context tells the two apart, and from Java 9 on, only an agent can
+	 * open the package of that field to itself.
+	 */
+	private static void replaceHttpsFactory(Instrumentation inst, SSLContext def) throws Exception {
+		SSLSocketFactory cached = HttpsURLConnection.getDefaultSSLSocketFactory();
+		Class<?> type = cached.getClass();
+
+		if (!type.getName().equals("sun.security.ssl.SSLSocketFactoryImpl"))
+			return;
+		try {
+			Method getModule = Class.class.getMethod("getModule");
+			Map<String, Set<Object>> opens = Collections.singletonMap("sun.security.ssl",
+				Collections.singleton(getModule.invoke(Installer.class)));
+
+			Instrumentation.class.getMethod("redefineModule", getModule.getReturnType(), Set.class, Map.class,
+							Map.class, Set.class, Map.class)
+				.invoke(inst, getModule.invoke(type), Collections.emptySet(), Collections.emptyMap(),
+					opens, Collections.emptySet(), Collections.emptyMap());
+		} catch (NoSuchMethodException e) {
+			/* Java 8 has no modules. */
+		}
+
+		Field context = type.getDeclaredField("context");
+
+		context.setAccessible(true);
+		if (context.get(cached).getClass().getName().equals("sun.security.ssl.SSLContextImpl$DefaultSSLContext"))
+			HttpsURLConnection.setDefaultSSLSocketFactory(def.getSocketFactory());
+	}
+
 	public static void install(Instrumentation inst, boolean attached) throws Exception {
 		String mode = System.getProperty(MODE, "prefer");
 
@@ -146,8 +187,15 @@ public final class Installer {
 		if (Security.insertProviderAt(jsse, 1) != 1)
 			throw new IllegalStateException("BCJSSE did not take the first place");
 
-		if (def != null)
+		if (def != null) {
 			SSLContext.setDefault(def);
+			try {
+				replaceHttpsFactory(inst, def);
+			} catch (Exception e) {
+				/* As with a context the application holds, what was built stays. */
+				System.err.println("java-pqc-tls: HttpsURLConnection keeps the socket factory of SunJSSE: " + e);
+			}
+		}
 
 		System.err.println("java-pqc-tls: BCJSSE " + jsse.getInfo() + " is the first TLS provider, mode "
 				   + mode);

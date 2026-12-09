@@ -363,6 +363,48 @@ for jdk in $jdks; do
 		bad "late attach, own default context: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
 	fi
 
+	# HttpsURLConnection keeps the socket factory of its first use. The
+	# attach replaces the one of SunJSSE's default context, and leaves one
+	# that the application set.
+	serve X25519MLKEM768:X25519 2
+	probe "$jdk" "" late-https "$jar"
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'before .*factory=sun.security.ssl' "$work/probe.out" &&
+	   grep -q 'after .*factory=org.bouncycastle' "$work/probe.out" && [ "$(peer_key 2)" = X25519MLKEM768 ]; then
+		ok "late attach, HttpsURLConnection: SunJSSE before, BCJSSE and X25519MLKEM768 after"
+	else
+		bad "late attach, HttpsURLConnection: rc=$rc after '$(peer_key 2)' $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
+
+	probe "$jdk" "" late-https-own "$jar"
+	if [ "$rc" -eq 0 ] && grep -q 'late-https-own kept=true' "$work/probe.out"; then
+		ok "late attach, the application's own HttpsURLConnection socket factory: kept"
+	else
+		bad "late attach, own HttpsURLConnection socket factory: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
+
+	# A context made before the attach is SunJSSE's and stays so: the JVM
+	# restarts to take the policy there.
+	serve X25519MLKEM768:X25519 2
+	probe "$jdk" "" late-held "$jar"
+	reap
+	if [ "$rc" -eq 0 ] && [ "$(grep -c 'provider=SunJSSE' "$work/probe.out")" -eq 2 ] && [ "$(peer_key 2)" = "$base" ]; then
+		ok "late attach, a context made before it: stays on SunJSSE, $base"
+	else
+		bad "late attach, held context: rc=$rc after '$(peer_key 2)' $(tr '\n' ' ' <"$work/probe.out")"
+	fi
+
+	# Strict mode binds what the attach reaches.
+	serve X25519 2
+	probe "$jdk" "-Dshirudo.pqctls.mode=strict" late "$jar"
+	reap
+	if [ "$rc" -ne 0 ] && grep -q 'before provider=SunJSSE' "$work/probe.out" &&
+	   grep -q 'after FAIL' "$work/probe.out" && [ "$(grep -c 'Protocol version' "$work/server.log")" -eq 1 ]; then
+		ok "late attach, strict: a classical-only server is refused after it"
+	else
+		bad "late attach, strict: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
+
 	# 11. Strict mode holds against what the application asks for: TLS 1.2
 	# by the name of the context or on the socket, and a classical group in
 	# the property or in the socket's parameters.

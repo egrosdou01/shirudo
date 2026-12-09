@@ -37,7 +37,7 @@ public final class PqcTlsAgent {
 		install(inst, false);
 	}
 
-	/* Attach entry: a JVM that runs already. Its open connections keep their keys. */
+	/* Attach entry: a JVM that runs already. Its open connections and the contexts it made stay as they are. */
 	public static void agentmain(String options, Instrumentation inst) throws Exception {
 		install(inst, true);
 	}

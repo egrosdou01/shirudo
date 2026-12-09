@@ -13,6 +13,7 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 /*
  * A TLS client that reaches TLS the ways applications do, and says which
@@ -34,6 +35,9 @@ import javax.net.ssl.SSLSocket;
  * late        a handshake, then the agent, args[2], attached to this JVM, then a handshake
  * late-default  the same on SSLContext.getDefault(), which SunJSSE built before the attach
  * late-own    the application sets a default context of its own, then the agent is attached
+ * late-held   a context made before the attach, used before and after it
+ * late-https  HttpsURLConnection before and after the attach
+ * late-https-own  the same, after the application set its own default socket factory
  * retransform another agent, args[2], retransforms SSLContext, then a pinned handshake
  * app-bc      the application brings its own BouncyCastle and registers BCJSSE
  *
@@ -81,6 +85,17 @@ public final class Probe {
 		vm.detach();
 	}
 
+	private static void https(String label, int port) throws Exception {
+		HttpsURLConnection c = (HttpsURLConnection) URI.create("https://localhost:" + port + "/").toURL().openConnection();
+
+		c.setConnectTimeout(5000);
+		c.setReadTimeout(5000);
+		c.connect();
+		System.out.println("RESULT " + label + " cipher=" + c.getCipherSuite() + " factory="
+				   + c.getSSLSocketFactory().getClass().getName());
+		c.disconnect();
+	}
+
 	private static SSLContext context(String protocol, Object provider) throws Exception {
 		SSLContext ctx;
 
@@ -100,17 +115,9 @@ public final class Probe {
 
 		try {
 			switch (mode) {
-			case "default": {
-				HttpsURLConnection c = (HttpsURLConnection) URI.create("https://localhost:" + port + "/").toURL().openConnection();
-
-				c.setConnectTimeout(5000);
-				c.setReadTimeout(5000);
-				c.connect();
-				System.out.println("RESULT default cipher=" + c.getCipherSuite() + " factory="
-						   + HttpsURLConnection.getDefaultSSLSocketFactory().getClass().getName());
-				c.disconnect();
+			case "default":
+				https("default", port);
 				break;
-			}
 			case "default-context":
 				handshake("default-context", SSLContext.getDefault(), port);
 				break;
@@ -175,6 +182,29 @@ public final class Probe {
 				SSLContext.setDefault(own);
 				loadAgent(args[2]);
 				System.out.println("RESULT late-own kept=" + (SSLContext.getDefault() == own));
+				break;
+			}
+			case "late-held": {
+				SSLContext held = context("TLS", null);
+
+				handshake("before", held, port);
+				loadAgent(args[2]);
+				handshake("after", held, port);
+				break;
+			}
+			case "late-https":
+				https("before", port);
+				loadAgent(args[2]);
+				https("after", port);
+				break;
+			case "late-https-own": {
+				SSLSocketFactory own = context("TLS", null).getSocketFactory();
+
+				SSLContext.getDefault();
+				HttpsURLConnection.setDefaultSSLSocketFactory(own);
+				loadAgent(args[2]);
+				System.out.println("RESULT late-https-own kept="
+						   + (HttpsURLConnection.getDefaultSSLSocketFactory() == own));
 				break;
 			}
 			case "retransform":
