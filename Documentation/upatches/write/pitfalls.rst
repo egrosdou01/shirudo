@@ -92,6 +92,30 @@ is of an attempt. Where the outcome matters, take it from a hook the
 kernel calls afterwards, such as ``socket_post_create`` or
 ``bprm_committed_creds``.
 
+.. _hook-arguments-null:
+
+Hook arguments that are NULL
+----------------------------
+
+The verifier takes a pointer argument of an ``lsm`` hook for a valid
+object. It removes a comparison of the argument with ``NULL`` as dead
+code, and the branch that depends on it. For a few arguments the kernel
+tells it otherwise, such as the ``file`` of ``mmap_file``. For the
+others it does not know of a caller that passes ``NULL``. The ``cred``
+of ``task_kill`` is one: it is ``NULL`` when the current task sends the
+signal, and a program that tests ``if (cred)`` takes that branch every
+time. The program loads, and nothing reports the check it lost.
+
+Read the kernel's callers of a hook before deciding on a pointer
+argument. Compare one that can be ``NULL`` through ``bpf_rdonly_cast()``,
+whose result the verifier takes for possibly ``NULL``:
+
+.. code-block:: c
+
+   cred = bpf_rdonly_cast(cred, bpf_core_type_id_kernel(struct cred));
+   if (cred)
+           return 0;
+
 The current task in a softirq
 -----------------------------
 
