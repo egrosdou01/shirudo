@@ -758,10 +758,16 @@ can rewrite what it finds does so with ``-D patch``:
    * - ``local_escape``
      - The address of a local array or variable, or of a member or element
        of one, stored in an object the caller passed in, in a member at
-       any depth, an element or ``*out``, and left there on a path out,
-       where it points into a dead frame; and the address of a local of a
-       block left in a pointer declared outside it and read after the
-       block ends.
+       any depth, an element or ``*out``, in a static local or in a
+       variable of the file, and left there on a path out that does not
+       end the process, where it points into a dead frame; the same
+       address given to a function of
+       the file that keeps its argument in such an object; and the
+       address of a local of a block left in a pointer declared outside
+       it and read after the block ends. A store in a static local or a
+       variable of the file is not reported in
+       ``testing/proofs/cbmc``, where a harness hands its input to its
+       stubs that way and CBMC fails the read of a dead object.
    * - ``alloc_size``
      - An allocation sized for another type than its pointer, and a
        free of memory no allocator returned.

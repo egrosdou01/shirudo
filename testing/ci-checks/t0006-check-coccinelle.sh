@@ -12,8 +12,10 @@
 # refuse, the rules of SAMPLE_RULES each at its line, array_size a count
 # by hand in a macro and an ARRAY_SIZE() outside <shirudo/misc.h>,
 # local_escape a local's address, or that of its member or element,
-# left in the caller's object at any depth or in *out, and a block's
-# local left in a pointer read after the block,
+# left in the caller's object at any depth or in *out, in a static local
+# or a variable of the file, by a store or by a function that keeps its
+# argument, but for a CBMC harness, and a block's local left in a
+# pointer read after the block,
 # literal_count a literal compared under a length written out,
 # literal_strscpy a literal copied into an array with strscpy(),
 # digest_concat two strings hashed with nothing between them, a file a
@@ -1255,6 +1257,14 @@ test_expect_success 'array_size rewrites the counts but not a definition' '
 # cleared before the return, a static local, a pointer's value, the
 # address of what a member points to, an object of the function's own,
 # and a pointer cleared in its block or set again before it is read.
+# Then the address of a local left in a static local and in a variable
+# of the file, by a store and by a call of a function that keeps its
+# argument there or in the object another argument points to, with the
+# object ahead of the pointer and after it. Beside those: an object
+# cleared before the return, a function that copies what it is given,
+# stores what it set the parameter to or clears what it stored, and a
+# call with an object of the caller's own, with a static local and with
+# a pointer's value, and a function that ends the process.
 write_escape_samples() {
 	cat >"$1" <<'EOF'
 struct ctx {
@@ -1496,24 +1506,234 @@ int static_in_block(int n)
 	}
 	return use(name);
 }
+
+static struct ctx shared;
+static const char *current;
+
+int kept_static(int n)
+{
+	static struct ctx s;
+	int entry[2] = { n, n };
+
+	s.entry = entry;
+	return use(&s);
+}
+
+int kept_file(int n)
+{
+	char buf[8] = "ab";
+	int count = n;
+
+	shared.count = &count;
+	current = buf;
+	return use(&shared);
+}
+
+int cleared_static(int n)
+{
+	static struct ctx s;
+	int entry[2] = { n, n };
+
+	s.entry = entry;
+	use(&s);
+	s.entry = NULL;
+	return 0;
+}
+
+static void keep_entry(struct ctx *u, const int *entry)
+{
+	u->entry = entry;
+}
+
+static void keep_name(const char *name, int n, struct ctx *u)
+{
+	if (n)
+		u->name = name;
+}
+
+static void keep_count(struct ctx *u, int *count)
+{
+	u->count = count;
+}
+
+static void set_current(const char *name)
+{
+	current = name;
+}
+
+static void copy_entry(struct ctx *u, const int *entry)
+{
+	*u->count = entry[0];
+}
+
+static void borrow_entry(struct ctx *u, const int *entry)
+{
+	u->entry = entry;
+	use(u);
+	u->entry = NULL;
+}
+
+int handed_static(int n)
+{
+	static struct ctx s;
+	int entry[2] = { n, n };
+
+	keep_entry(&s, entry);
+	return use(&s);
+}
+
+int handed_on(struct ctx *u)
+{
+	int entry[2] = {};
+
+	keep_entry(u, entry);
+	return 0;
+}
+
+int handed_file(void)
+{
+	char buf[8] = "ab";
+	int count = 0;
+
+	keep_name(buf, 1, &shared);
+	keep_count(&shared, &count);
+	set_current(&buf[1]);
+	return 0;
+}
+
+int handed_own(struct ctx *other)
+{
+	struct ctx c;
+	int entry[2] = {};
+
+	keep_entry(&c, entry);
+	return use(&c) + use(other);
+}
+
+int handed_static_local(void)
+{
+	static const int entry[2] = { 1, 2 };
+	static char buf[8];
+
+	keep_entry(&shared, entry);
+	set_current(buf);
+	return 0;
+}
+
+int handed_value(const char *name, int *count)
+{
+	const char *local = name;
+
+	keep_name(local, 1, &shared);
+	keep_count(&shared, count);
+	set_current(name);
+	return 0;
+}
+
+int handed_copy(void)
+{
+	int entry[2] = {};
+
+	copy_entry(&shared, entry);
+	borrow_entry(&shared, entry);
+	return 0;
+}
+
+int cleared_file(void)
+{
+	char buf[8] = "ab";
+
+	set_current(buf);
+	use(current);
+	current = NULL;
+	return 0;
+}
+
+static void keep_copy(struct ctx *u, const char *name)
+{
+	name = copy_of(name);
+	u->name = name;
+}
+
+int handed_copied(void)
+{
+	char buf[8] = "ab";
+
+	keep_copy(&shared, buf);
+	return 0;
+}
+
+void kept_to_the_end(const char *path)
+{
+	static char *argv[2];
+	char empty[] = "";
+
+	argv[0] = empty;
+	keep_name(empty, 1, &shared);
+	set_current(empty);
+	execv(path, argv);
+	_exit(2);
+}
 EOF
 }
 
-test_expect_success 'local_escape reports a local left in the caller'"'"'s object' '
+# A harness of the kind testing/proofs/cbmc holds: its input is an
+# automatic object that a stub reaches through a variable of the file.
+write_escape_harness() {
+	cat >"$1" <<'EOF'
+struct answers {
+	int rc;
+};
+
+static struct answers *in;
+
+static void take(struct answers **slot, struct answers *any)
+{
+	*slot = any;
+}
+
+int stub(void)
+{
+	return in->rc;
+}
+
+void harness(void)
+{
+	struct answers any, other;
+
+	in = &any;
+	take(&in, &other);
+	proven();
+}
+EOF
+}
+
+test_expect_success 'local_escape reports a local left in an object that outlives it' '
 	R9=$W/escape &&
-	mkdir -p "$R9/testing/coccinelle" &&
+	mkdir -p "$R9/testing/coccinelle" "$R9/testing/proofs/cbmc" &&
 	git init -q "$R9" &&
 	cp "$ROOT/testing/coccinelle/local_escape.cocci" \
 		"$R9/testing/coccinelle/" &&
 	write_escape_samples "$R9/samples.c" &&
+	write_escape_harness "$R9/testing/proofs/cbmc/sample.c" &&
+	write_escape_harness "$R9/elsewhere.c" &&
 	! (cd "$R9" && git add -A && sh "$S") >"$W/out" 2>"$W/err" &&
-	for line in 11 19 28 37 89 97 107 115 123 124 166 180 181 195 196; do
+	for line in 11 19 28 37 89 97 107 115 123 124 166 180 181 195 196 \
+		    249 258 259 312 320 329 330 331; do
 		grep -q "^local_escape: samples.c:$line:" "$W/err" || exit 1
 	done &&
 	grep -q "samples.c:11:.*u->entry keeps the address of the local entry past the return" "$W/err" &&
 	grep -q "samples.c:107:.*\*out keeps the address of the local vals past the return" "$W/err" &&
 	grep -q "samples.c:166:.*name keeps the address of the local buf past its block" "$W/err" &&
-	[ "$(grep -c "^local_escape:" "$W/err")" = 15 ]
+	grep -q "samples.c:249:.*s.entry keeps the address of the local entry past the return" "$W/err" &&
+	grep -q "samples.c:259:.*current keeps the address of the local buf past the return" "$W/err" &&
+	grep -q "samples.c:312:.*s keeps the address of the local entry past the return: keep_entry() stores it there" "$W/err" &&
+	grep -q "samples.c:329:.*shared keeps the address of the local buf past the return: keep_name() stores it there" "$W/err" &&
+	grep -q "samples.c:331:.*current keeps the address of the local buf past the return: set_current() stores it there" "$W/err" &&
+	[ "$(grep -c "^local_escape: samples.c:" "$W/err")" = 23 ] &&
+	grep -q "^local_escape: elsewhere.c:21:.*in keeps the address of the local any" "$W/err" &&
+	grep -q "^local_escape: elsewhere.c:22:.*take() stores it there" "$W/err" &&
+	[ "$(grep -c "^local_escape:" "$W/err")" = 25 ]
 '
 
 # A literal compared or searched under a length written out as a number,
