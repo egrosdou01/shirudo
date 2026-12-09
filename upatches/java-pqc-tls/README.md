@@ -158,8 +158,22 @@ For each JDK it checks that:
 
 All 66 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
 BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
-them on macOS arm64 with OpenSSL 3.6.1. Not tested: Java 8, 11 and 17,
-loading the package through shirudo, and any application framework.
+them on macOS arm64 with OpenSSL 3.6.1. They passed as well on the test
+VM, with OpenSSL 3.5.5, on the jar that `shirudo upatch load` installed.
+
+Two applications ran with the agent on both JDKs:
+
+- Apache Tomcat 11.0.30, on the host and on the test VM, there as a
+  service of a systemd user manager that started after the load. In
+  `prefer` mode its connectors on an RSA key and on an EC key negotiated
+  `X25519MLKEM768` with OpenSSL, and X25519 or TLS 1.2 with a client
+  that had nothing else. In `strict` mode they refused such a client,
+  and a connector set to `protocols="TLSv1.2"` or to `groups="x25519"`
+  served nobody.
+- Apache Maven 3.9.16, with the agent in `JAVA_TOOL_OPTIONS`, fetched
+  its plugins and an artifact from Maven Central in both modes.
+
+Not tested: Java 8, 11 and 17.
 
 ## Limits
 
