@@ -145,6 +145,16 @@ peer_key() {
 	grep 'Peer Temp Key' "$work/server.log" | sed -n "${1}p" | sed 's/Peer Temp Key: //'
 }
 
+# refused <what>: the client failed, and the server saw no handshake
+# through.
+refused() {
+	if [ "$rc" -ne 0 ] && grep -q FAIL "$work/probe.out" && ! grep -q 'Protocol version' "$work/server.log"; then
+		ok "$1: refused"
+	else
+		bad "$1: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(grep -E 'Protocol version|Peer Temp Key' "$work/server.log" | tr '\n' ' ')"
+	fi
+}
+
 # jserve <jdk> <tool-options> [key store]: a JVM as the server, on the
 # next port, which serves one handshake, on the default context when no
 # key store is named. Its output is in $work/jserver.out.
@@ -346,6 +356,64 @@ for jdk in $jdks; do
 		ok "late attach, the application's own default context: kept"
 	else
 		bad "late attach, own default context: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
+
+	# 11. Strict mode holds against what the application asks for: TLS 1.2
+	# by the name of the context or on the socket, and a classical group in
+	# the property or in the socket's parameters.
+	serve X25519MLKEM768:X25519 1
+	probe "$jdk" "$strict" tls12
+	reap
+	refused 'strict, SSLContext.getInstance("TLSv1.2")'
+
+	serve X25519MLKEM768:X25519 1 -tls1_2
+	probe "$jdk" "$strict" protocols TLSv1.3,TLSv1.2
+	reap
+	refused "strict, TLS 1.3 and 1.2 enabled on the socket, server with TLS 1.2 alone"
+
+	serve X25519MLKEM768:X25519 1
+	probe "$jdk" "$strict" groups-property x25519
+	reap
+	refused "strict, the application sets jdk.tls.namedGroups=x25519"
+
+	if "$jdk/bin/javap" javax.net.ssl.SSLParameters | grep -q setNamedGroups; then
+		serve X25519MLKEM768:X25519 1
+		probe "$jdk" "$strict" groups-parameters x25519
+		reap
+		refused "strict, SSLParameters.setNamedGroups(x25519)"
+	else
+		printf '  info this JDK has no SSLParameters.setNamedGroups()\n'
+	fi
+
+	# Properties the JVM starts with are replaced, and the agent says so.
+	serve X25519MLKEM768:X25519 1
+	probe "$jdk" "$strict -Djdk.tls.namedGroups=x25519 -Djdk.tls.client.protocols=TLSv1.2" tls
+	reap
+	if [ "$rc" -eq 0 ] && [ "$(peer_key 1)" = X25519MLKEM768 ] &&
+	   grep -q 'Protocol version: TLSv1.3' "$work/server.log" &&
+	   [ "$(grep -c 'strict mode replaces' "$work/probe.err")" -eq 2 ]; then
+		ok "strict, jdk.tls.namedGroups=x25519 and jdk.tls.client.protocols=TLSv1.2 at the start: replaced"
+	else
+		bad "strict, properties at the start: rc=$rc key '$(peer_key 1)' $(tr '\n' ' ' <"$work/probe.out") $(grep replaces "$work/probe.err" | tr '\n' ' ')"
+	fi
+
+	jserve "$jdk" "$strict" "$work/server.p12"
+	"$openssl" s_client -connect "127.0.0.1:$port" -tls1_2 -brief </dev/null >"$work/client.out" 2>&1 || true
+	reap
+	if grep -q 'SERVED FAIL' "$work/jserver.out" && ! grep -q 'CONNECTION ESTABLISHED' "$work/client.out"; then
+		ok "JVM server, strict, client with TLS 1.2 alone: refused"
+	else
+		bad "JVM server, TLS 1.2 client: $(tr '\n' ' ' <"$work/jserver.out") $(tail -3 "$work/client.out" | tr '\n' ' ')"
+	fi
+
+	# None of that reaches prefer mode.
+	serve X25519MLKEM768:X25519 1 -tls1_2
+	probe "$jdk" "$agent" tls
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'provider=BCJSSE protocol=TLSv1.2' "$work/probe.out"; then
+		ok "prefer, server with TLS 1.2 alone: TLS 1.2"
+	else
+		bad "prefer, TLS 1.2 server: rc=$rc $(tr '\n' ' ' <"$work/probe.out")"
 	fi
 done
 

@@ -52,15 +52,34 @@ the agent, in `JAVA_TOOL_OPTIONS` or in a unit.
 | Mode | Behavior |
 |---|---|
 | `prefer` (default) | Hybrid groups first, classical groups when the peer has no hybrid. |
-| `strict` | Hybrid groups and TLS 1.3 only, through `jdk.tls.namedGroups`, `jdk.tls.client.protocols` and `jdk.tls.server.protocols`, each set only when the application has not set it. A peer without a hybrid group gets a `handshake_failure`. |
+| `strict` | The hybrid groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` on TLS 1.3, and nothing else. A peer without a hybrid group gets a `handshake_failure`. |
 
 A Java upatch gets no options of its own from shirudo, so the mode is a
 system property.
 
+In `strict` mode the agent sets `jdk.tls.namedGroups` to the hybrid
+groups the JVM started with, or to all three when it named none, and
+`jdk.tls.client.protocols` and `jdk.tls.server.protocols` to `TLSv1.3`.
+It prints a line for each value it replaces. These properties only say
+what a context starts with, so two limits hold against what an
+application asks for itself:
+
+- The agent adds TLS 1.2 and older to the `jdk.tls.disabledAlgorithms`
+  security property, which BCJSSE and SunJSSE read once.
+- It rewrites `NamedGroupInfo.isActive()` in its own copy of
+  BouncyCastle, so that no group but the three is active there, whatever
+  `jdk.tls.namedGroups` or the `SSLParameters` of a connection name.
+
+Strict mode refuses, it does not raise what the application asked for.
+An application that enables TLS 1.2 alone, with
+`SSLContext.getInstance("TLSv1.2")` or `setEnabledProtocols()`, or
+classical groups alone, with `SSLParameters.setNamedGroups()` or by
+setting `jdk.tls.namedGroups` while it runs, gets no connection.
+
 The agent stops the JVM, or fails the attach, when the mode is another
 value, when a provider named `BCJSSE` is registered already, or when the
-rewrite of `SSLContext` fails. A JVM that cannot get the policy does not
-run without it.
+rewrite of `SSLContext` or, in `strict` mode, of `NamedGroupInfo` fails.
+A JVM that cannot get the policy does not run without it.
 
 ## Build
 
@@ -104,6 +123,11 @@ For each JDK it checks that:
   negotiate `X25519MLKEM768` on BCJSSE;
 - `prefer` falls back to X25519 against a classical-only server, and
   `strict` is refused by it with `handshake_failure`;
+- `strict` refuses an application that asks for TLS 1.2 by the name of
+  its context or on its socket, or for X25519 in `jdk.tls.namedGroups`
+  or in its `SSLParameters`, and replaces those properties when the JVM
+  starts with them, while `prefer` still takes TLS 1.2 from a server
+  that has nothing newer;
 - after an attach to a running JVM, the handshake before it keeps the
   JDK's group and the one after it is hybrid;
 - the default context has the key of `javax.net.ssl.keyStore`: a client
@@ -115,9 +139,10 @@ For each JDK it checks that:
 - an application that registers its own BCJSSE gets `-1` and the agent's
   provider stays first;
 - a JVM as the server, in `strict` mode, negotiates the hybrid group
-  with an OpenSSL client and refuses one that offers X25519 alone.
+  with an OpenSSL client and refuses one that offers X25519 alone or
+  TLS 1.2 alone.
 
-All 40 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
+All 54 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
 BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
 them on macOS arm64 with OpenSSL 3.6.1. Not tested: Java 8, 11 and 17,
 loading the package through shirudo, and any application framework.

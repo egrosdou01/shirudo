@@ -18,19 +18,64 @@ import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
  * Mode, from the system property shirudo.pqctls.mode:
  *   prefer (default)  hybrid ML-KEM groups first, classical groups when a
  *                     peer has no hybrid
- *   strict            hybrid ML-KEM groups only and TLS 1.3 only, unless
- *                     the application set jdk.tls.* itself
+ *   strict            hybrid ML-KEM groups only and TLS 1.3 only, whatever
+ *                     the application's properties and parameters ask for
  */
 public final class Installer {
 	public static final String MODE = "shirudo.pqctls.mode";
-	private static final String HYBRIDS = "X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024";
+	private static final String[] HYBRIDS = { "X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024" };
+	private static final String DISABLED = "jdk.tls.disabledAlgorithms";
+	private static final String OLD_PROTOCOLS = "SSLv3, TLSv1, TLSv1.1, TLSv1.2";
 
 	private Installer() {
 	}
 
-	private static void setIfUnset(String key, String value) {
-		if (System.getProperty(key) == null)
-			System.setProperty(key, value);
+	/* The hybrid groups a jdk.tls.namedGroups value names, in its order, or all of them. */
+	private static String hybrids(String groups) {
+		StringBuilder kept = new StringBuilder();
+
+		if (groups != null) {
+			for (String name : groups.split(",")) {
+				for (String hybrid : HYBRIDS) {
+					if (hybrid.equalsIgnoreCase(name.trim()))
+						kept.append(kept.length() > 0 ? "," : "").append(hybrid);
+				}
+			}
+		}
+		return kept.length() > 0 ? kept.toString() : String.join(",", HYBRIDS);
+	}
+
+	/* A property strict mode decides: say so when the JVM had another value. */
+	private static void force(String key, String value) {
+		String old = System.setProperty(key, value);
+
+		if (old != null && !old.equals(value))
+			System.err.println("java-pqc-tls: strict mode replaces " + key + "=" + old + " with " + value);
+	}
+
+	/*
+	 * The jdk.tls.* properties set what a context starts with, also one that
+	 * SunJSSE still serves. They do not bind an application that names a
+	 * protocol or a group itself, so each gets a limit that nothing lifts:
+	 * the protocols in the security property that BCJSSE and SunJSSE read
+	 * once, the groups in GroupFilter.
+	 */
+	private static void strict(Instrumentation inst) throws Exception {
+		GroupFilter filter = new GroupFilter();
+		String disabled = Security.getProperty(DISABLED);
+
+		inst.addTransformer(filter);
+		Class.forName(GroupFilter.TARGET.replace('/', '.'), false, Installer.class.getClassLoader());
+		if (!filter.patched)
+			throw new IllegalStateException("NamedGroupInfo was not rewritten", filter.failure);
+
+		if (disabled == null || disabled.trim().isEmpty())
+			Security.setProperty(DISABLED, OLD_PROTOCOLS);
+		else
+			Security.setProperty(DISABLED, disabled + ", " + OLD_PROTOCOLS);
+		force("jdk.tls.namedGroups", hybrids(System.getProperty("jdk.tls.namedGroups")));
+		force("jdk.tls.client.protocols", "TLSv1.3");
+		force("jdk.tls.server.protocols", "TLSv1.3");
 	}
 
 	/*
@@ -67,11 +112,9 @@ public final class Installer {
 		if (!inst.isRetransformClassesSupported())
 			throw new IllegalStateException("the JVM cannot retransform classes");
 
-		if (mode.equals("strict")) {
-			setIfUnset("jdk.tls.namedGroups", HYBRIDS);
-			setIfUnset("jdk.tls.client.protocols", "TLSv1.3");
-			setIfUnset("jdk.tls.server.protocols", "TLSv1.3");
-		}
+		/* Before BouncyCastle reads the properties and loads its group table. */
+		if (mode.equals("strict"))
+			strict(inst);
 
 		/* BC itself stays unregistered: only BCJSSE is, which uses it by object. */
 		Provider crypto = new BouncyCastleProvider();

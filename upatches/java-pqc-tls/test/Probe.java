@@ -8,6 +8,7 @@ import java.security.Provider;
 import java.security.Security;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 
 /*
@@ -15,14 +16,18 @@ import javax.net.ssl.SSLSocket;
  * provider served it. The key exchange is read off the server, which is
  * OpenSSL: the JVM cannot tell it.
  *
- *   Probe <port> <mode> [agent.jar]
+ *   Probe <port> <mode> [argument]
  *
  * default     HttpsURLConnection, on the JDK's default SSLContext, connected only
  * default-context  SSLContext.getDefault()
  * tls         SSLContext.getInstance("TLS")
+ * tls12       SSLContext.getInstance("TLSv1.2")
+ * protocols   "TLS", with the protocols of args[2] enabled on the socket
+ * groups-property    "TLS", after the application set jdk.tls.namedGroups to args[2]
+ * groups-parameters  "TLS", with the groups of args[2] in the socket's SSLParameters
  * pinned      SSLContext.getInstance("TLS", "SunJSSE")
  * pinned-obj  SSLContext.getInstance("TLS", <the SunJSSE Provider>)
- * late        a handshake, then the agent attached to this JVM, then a handshake
+ * late        a handshake, then the agent, args[2], attached to this JVM, then a handshake
  * late-default  the same on SSLContext.getDefault(), which SunJSSE built before the attach
  * late-own    the application sets a default context of its own, then the agent is attached
  * retransform another agent, args[2], retransforms SSLContext, then a pinned handshake
@@ -44,13 +49,23 @@ public final class Probe {
 		System.out.println("RESULT " + label + " FAIL " + t.getClass().getSimpleName() + ": " + t.getMessage());
 	}
 
-	private static void handshake(String label, SSLContext ctx, int port) {
+	private interface Setup {
+		void apply(SSLSocket s) throws Exception;
+	}
+
+	private static void handshake(String label, SSLContext ctx, int port, Setup setup) {
 		try (SSLSocket s = (SSLSocket) ctx.getSocketFactory().createSocket("127.0.0.1", port)) {
+			if (setup != null)
+				setup.apply(s);
 			s.startHandshake();
 			report(label, ctx.getProvider().getName(), s);
 		} catch (Exception e) {
 			fail(label, e);
 		}
+	}
+
+	private static void handshake(String label, SSLContext ctx, int port) {
+		handshake(label, ctx, port, null);
 	}
 
 	/* Loads an agent into this JVM, as an attach from outside would. */
@@ -97,6 +112,27 @@ public final class Probe {
 				break;
 			case "tls":
 				handshake("tls", context("TLS", null), port);
+				break;
+			case "tls12":
+				handshake("tls12", context("TLSv1.2", null), port);
+				break;
+			case "protocols":
+				handshake("protocols", context("TLS", null), port,
+					  s -> s.setEnabledProtocols(args[2].split(",")));
+				break;
+			case "groups-property":
+				System.setProperty("jdk.tls.namedGroups", args[2]);
+				handshake("groups-property", context("TLS", null), port);
+				break;
+			case "groups-parameters":
+				handshake("groups-parameters", context("TLS", null), port, s -> {
+					SSLParameters p = s.getSSLParameters();
+
+					/* Of Java 20, and this compiles for 11. */
+					SSLParameters.class.getMethod("setNamedGroups", String[].class)
+						.invoke(p, (Object) args[2].split(","));
+					s.setSSLParameters(p);
+				});
 				break;
 			case "pinned":
 				handshake("pinned", context("TLS", "SunJSSE"), port);
