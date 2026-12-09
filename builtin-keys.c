@@ -1164,7 +1164,6 @@ static int keys_show(int argc, const char **argv)
 	}
 	if (json) {
 		json_obj_close(&je);
-		keys_json = NULL;
 		if (je.err) {
 			pr_err("keys: json encode failed");
 			ret = 1;
@@ -1173,6 +1172,7 @@ static int keys_show(int argc, const char **argv)
 		}
 		xfree(je.buf, je.cap);
 	}
+	keys_json = NULL;
 	if (!shown) {
 		pr_err("no shirudo key material on this host: no %s and no "
 		       "%s kernel keyring; run shirudo genkey on an operator "
