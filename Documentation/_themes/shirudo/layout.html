@@ -8,6 +8,16 @@
 
 {%- block extrahead %}
 <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-6YTVLWGMKX"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-6YTVLWGMKX');
+</script>
+
 <script>try { var t = localStorage.getItem("shirudo-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <script src="{{ pathto('_static/shirudo.js', 1) }}" defer></script>
 {%- endblock %}
