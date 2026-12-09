@@ -23,7 +23,7 @@ concurrency:
 jobs:
   # Shard <k> of <n> runs every <n>th proof of proofs.list from the
   # <k>th, but those ci-skip.list names, one at a time: the runner's
-  # 7 GB is for one proof, not two. proofs.sh caps each proof's memory
+  # 16 GB is for one proof, not two. proofs.sh caps each proof's memory
   # and time well within the job's. CBMC reads the headers of the C
   # library and of the libraries the harnesses include through the
   # runner's gcc, so the job runs on the Ubuntu release the proofs are

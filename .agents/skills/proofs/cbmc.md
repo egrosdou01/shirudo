@@ -15,7 +15,7 @@
    the data bounds and the `LEN=` sizes it runs at, as the lines there
    show.
 3. Run it, `make proofs-cbmc PROOFS=<name>`, and read the traces with
-   `testing/proofs/cbmc/run.sh -v <name>`. It has to fit the 6 GB and
+   `testing/proofs/cbmc/run.sh -v <name>`. It has to fit the 14 GB and
    60 minutes CI gives one proof.
 4. Break the code it proves, see the proof fail, and restore the file:
    one change at a time for each rule its row claims, a bound, a

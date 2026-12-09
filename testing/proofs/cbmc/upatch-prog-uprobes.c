@@ -20,8 +20,7 @@ static void uprobe_record_lengths(void *metadata);
  * ends there, which a uprobe has to have, and at 226 that of two, which
  * only a multi-uprobe may have. At either length the other record ends 8
  * bytes before the table or past it, and is refused. With the lengths
- * alone fixed the proof takes 5.4 GB, and with neither it runs out of the
- * 6 GB CI gives it.
+ * alone fixed the proof takes 5.4 GB, and with neither more than 6 GB.
  */
 static void uprobe_record_lengths(void *metadata)
 {

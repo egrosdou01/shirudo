@@ -21,11 +21,12 @@ CBMC_SHA256=bdfce55b828a45e19d685f7569e3569657ce80faa20c79a99f1791b5d5b852bc
 ELAN_VERSION=4.2.4
 ELAN_SHA256=42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
 
-# A runner has two CPUs and about 7 GB. A proof gets 6 GB, so that one
-# past it fails as out of memory rather than taking the runner down with
-# it, and the slowest proof CI runs takes 15 minutes on a fast host: a
-# proof past either cap is one to reshape.
-PROOF_MEMORY_KB=6000000
+# A runner of a public repository has 4 CPUs and 16 GB, and a shard runs
+# one proof at a time. A proof gets 14 GB, so that one past it fails as
+# out of memory rather than taking the runner down with it, and the
+# slowest proof CI runs takes 15 minutes on a fast host: a proof past
+# either cap is one to reshape.
+PROOF_MEMORY_KB=14000000
 PROOF_MINUTES=60
 
 cd "$(git rev-parse --show-toplevel)"
@@ -171,6 +172,8 @@ run() {
 	shard "$1" "$2" >"$work/shard"
 	printf 'proofs: shard %s of %s runs %s\n' "$1" "$2" \
 		"$(paste -sd ' ' "$work/shard")"
+	printf 'proofs: the runner has %s CPUs and %s kB\n' "$(nproc)" \
+		"$(awk '$1 == "MemTotal:" { print $2 }' /proc/meminfo)"
 	# dash and bash both take -v.
 	# shellcheck disable=SC3045
 	ulimit -v "$PROOF_MEMORY_KB"
