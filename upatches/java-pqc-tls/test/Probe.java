@@ -3,7 +3,7 @@
 
 import com.sun.tools.attach.VirtualMachine;
 import java.lang.management.ManagementFactory;
-import java.net.URL;
+import java.net.URI;
 import java.security.Provider;
 import java.security.Security;
 import javax.net.ssl.HttpsURLConnection;
@@ -70,7 +70,7 @@ public final class Probe {
 		try {
 			switch (mode) {
 			case "default": {
-				HttpsURLConnection c = (HttpsURLConnection) new URL("https://localhost:" + port + "/").openConnection();
+				HttpsURLConnection c = (HttpsURLConnection) URI.create("https://localhost:" + port + "/").toURL().openConnection();
 
 				c.setConnectTimeout(5000);
 				c.setReadTimeout(5000);
