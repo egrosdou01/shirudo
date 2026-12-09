@@ -3,6 +3,7 @@
 package com.shirudo.pqctls.impl;
 
 import java.lang.instrument.Instrumentation;
+import java.security.NoSuchAlgorithmException;
 import java.security.Provider;
 import java.security.Security;
 import javax.net.ssl.SSLContext;
@@ -32,7 +33,29 @@ public final class Installer {
 			System.setProperty(key, value);
 	}
 
-	public static void install(Instrumentation inst) throws Exception {
+	/*
+	 * BCJSSE in the first place builds the default context when it is first
+	 * asked for, from javax.net.ssl.keyStore and trustStore as the JDK does.
+	 * Before an attach SunJSSE may have built it from them already: this is
+	 * BCJSSE's to set in its place, or null. A default the application made
+	 * itself holds key and trust managers that nothing can read back, and
+	 * stays.
+	 */
+	private static SSLContext defaultToReplace(Provider jsse) throws Exception {
+		SSLContext current;
+
+		try {
+			current = SSLContext.getDefault();
+		} catch (NoSuchAlgorithmException e) {
+			/* The properties name no usable store: there is no default to replace. */
+			return null;
+		}
+		if (!current.getProvider().getName().equals("SunJSSE") || !current.getProtocol().equals("Default"))
+			return null;
+		return SSLContext.getInstance("Default", jsse);
+	}
+
+	public static void install(Instrumentation inst, boolean attached) throws Exception {
 		String mode = System.getProperty(MODE, "prefer");
 
 		if (!mode.equals("prefer") && !mode.equals("strict"))
@@ -53,6 +76,8 @@ public final class Installer {
 		/* BC itself stays unregistered: only BCJSSE is, which uses it by object. */
 		Provider crypto = new BouncyCastleProvider();
 		Provider jsse = new BouncyCastleJsseProvider(false, crypto);
+		/* Before anything is registered: an attach that fails here leaves the JVM as it was. */
+		SSLContext def = attached ? defaultToReplace(jsse) : null;
 
 		/*
 		 * Pins by name or object: rewrite before any application code can reach
@@ -69,11 +94,8 @@ public final class Installer {
 		if (Security.insertProviderAt(jsse, 1) != 1)
 			throw new IllegalStateException("BCJSSE did not take the first place");
 
-		/* The JDK's default context was or will be built by SunJSSE. */
-		SSLContext def = SSLContext.getInstance("TLS", jsse);
-
-		def.init(null, null, null);
-		SSLContext.setDefault(def);
+		if (def != null)
+			SSLContext.setDefault(def);
 
 		System.err.println("java-pqc-tls: BCJSSE " + jsse.getInfo() + " is the first TLS provider, mode "
 				   + mode);

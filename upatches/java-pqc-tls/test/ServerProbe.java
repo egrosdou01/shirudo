@@ -12,16 +12,18 @@ import javax.net.ssl.SSLSocket;
 /*
  * A TLS server in a JVM, for OpenSSL's s_client to call:
  *
- *   ServerProbe <port> <keystore.p12>
+ *   ServerProbe <port> [keystore.p12]
  *
- * It prints "READY", serves one handshake and prints "SERVED
- * provider=... protocol=..." or "SERVED FAIL <exception>".
+ * Without a key store it serves on SSLContext.getDefault(), which takes
+ * its key from javax.net.ssl.keyStore. It prints "READY", serves one
+ * handshake and prints "SERVED provider=... protocol=..." or "SERVED
+ * FAIL <exception>".
  */
 public final class ServerProbe {
-	public static void main(String[] args) throws Exception {
+	private static SSLContext context(String keystore) throws Exception {
 		KeyStore ks = KeyStore.getInstance("PKCS12");
 
-		try (FileInputStream in = new FileInputStream(args[1])) {
+		try (FileInputStream in = new FileInputStream(keystore)) {
 			ks.load(in, "changeit".toCharArray());
 		}
 
@@ -32,6 +34,12 @@ public final class ServerProbe {
 		SSLContext ctx = SSLContext.getInstance("TLS");
 
 		ctx.init(kmf.getKeyManagers(), null, null);
+		return ctx;
+	}
+
+	public static void main(String[] args) throws Exception {
+		SSLContext ctx = args.length > 1 ? context(args[1]) : SSLContext.getDefault();
+
 		try (SSLServerSocket ss = (SSLServerSocket) ctx.getServerSocketFactory()
 				.createServerSocket(Integer.parseInt(args[0]), 1, java.net.InetAddress.getByName("127.0.0.1"))) {
 			System.out.println("READY");

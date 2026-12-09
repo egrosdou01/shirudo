@@ -18,10 +18,13 @@ import javax.net.ssl.SSLSocket;
  *   Probe <port> <mode> [agent.jar]
  *
  * default     HttpsURLConnection, on the JDK's default SSLContext, connected only
+ * default-context  SSLContext.getDefault()
  * tls         SSLContext.getInstance("TLS")
  * pinned      SSLContext.getInstance("TLS", "SunJSSE")
  * pinned-obj  SSLContext.getInstance("TLS", <the SunJSSE Provider>)
  * late        a handshake, then the agent attached to this JVM, then a handshake
+ * late-default  the same on SSLContext.getDefault(), which SunJSSE built before the attach
+ * late-own    the application sets a default context of its own, then the agent is attached
  * retransform another agent, args[2], retransforms SSLContext, then a pinned handshake
  * app-bc      the application brings its own BouncyCastle and registers BCJSSE
  *
@@ -89,6 +92,9 @@ public final class Probe {
 				c.disconnect();
 				break;
 			}
+			case "default-context":
+				handshake("default-context", SSLContext.getDefault(), port);
+				break;
 			case "tls":
 				handshake("tls", context("TLS", null), port);
 				break;
@@ -103,6 +109,19 @@ public final class Probe {
 				loadAgent(args[2]);
 				handshake("after", context("TLS", null), port);
 				break;
+			case "late-default":
+				handshake("before", SSLContext.getDefault(), port);
+				loadAgent(args[2]);
+				handshake("after", SSLContext.getDefault(), port);
+				break;
+			case "late-own": {
+				SSLContext own = context("TLS", null);
+
+				SSLContext.setDefault(own);
+				loadAgent(args[2]);
+				System.out.println("RESULT late-own kept=" + (SSLContext.getDefault() == own));
+				break;
+			}
 			case "retransform":
 				loadAgent(args[2]);
 				handshake("retransform", context("TLS", "SunJSSE"), port);

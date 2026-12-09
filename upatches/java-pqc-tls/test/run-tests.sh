@@ -92,13 +92,16 @@ printf 'Agent-Class: Retransformer\nCan-Retransform-Classes: true\n' >"$work/ret
 "$first/bin/jar" cfm "$work/retransformer.jar" "$work/retransformer.mf" -C "$work/cls" Retransformer.class ||
 	die "cannot build the second agent"
 
-# serve <groups> <connections>: an OpenSSL server that serves that many
-# connections and exits, which flushes the log we read. The readiness
-# check below is one connection more.
+# serve <groups> <connections> [s_server options]: an OpenSSL server
+# that serves that many connections and exits, which flushes the log we
+# read. The readiness check below is one connection more.
 serve() {
+	groups=$1
+	naccept=$(($2 + 1))
+	shift 2
 	port=$((port + 1))
-	"$openssl" s_server -accept "$port" -cert "$work/cert.pem" -key "$work/key.pem" -groups "$1" \
-		-naccept "$(($2 + 1))" -brief -rev >"$work/server.log" 2>&1 </dev/null &
+	"$openssl" s_server -accept "$port" -cert "$work/cert.pem" -key "$work/key.pem" -groups "$groups" \
+		-naccept "$naccept" -brief -rev "$@" >"$work/server.log" 2>&1 </dev/null &
 	spid=$!
 	i=0
 	while ! nc -z 127.0.0.1 "$port" 2>/dev/null; do
@@ -142,12 +145,15 @@ peer_key() {
 	grep 'Peer Temp Key' "$work/server.log" | sed -n "${1}p" | sed 's/Peer Temp Key: //'
 }
 
-# jserve <jdk> <tool-options> <key store>: a JVM as the server, on the
-# next port, which serves one handshake. Its output is in
-# $work/jserver.out.
+# jserve <jdk> <tool-options> [key store]: a JVM as the server, on the
+# next port, which serves one handshake, on the default context when no
+# key store is named. Its output is in $work/jserver.out.
 jserve() {
+	jhome=$1
+	jopts=$2
+	shift 2
 	port=$((port + 1))
-	JAVA_TOOL_OPTIONS=$2 "$1/bin/java" -cp "$work/cls:$appcp" ServerProbe "$port" "$3" \
+	JAVA_TOOL_OPTIONS=$jopts "$jhome/bin/java" -cp "$work/cls:$appcp" ServerProbe "$port" "$@" \
 		>"$work/jserver.out" 2>"$work/jserver.err" &
 	spid=$!
 	i=0
@@ -163,6 +169,8 @@ for jdk in $jdks; do
 	printf '== JDK %s (%s)\n' "$ver" "$jdk"
 	agent="-javaagent:$jar"
 	strict="-javaagent:$jar -Dshirudo.pqctls.mode=strict"
+	keystore="-Djavax.net.ssl.keyStore=$work/server.p12 -Djavax.net.ssl.keyStoreType=PKCS12"
+	keystore="$keystore -Djavax.net.ssl.keyStorePassword=changeit"
 
 	# 1. Without the agent: what this JDK does by itself.
 	serve X25519MLKEM768:X25519 1
@@ -292,6 +300,53 @@ for jdk in $jdks; do
 			fi
 		fi
 	done
+
+	# 9. The default context has the key of javax.net.ssl.keyStore, as the
+	# JDK's own has. A client sends its certificate to a server that
+	# requires one, which a TLS 1.3 client learns only after its handshake:
+	# read it off the server.
+	serve X25519MLKEM768:X25519 1 -Verify 1 -CAfile "$work/cert.pem"
+	probe "$jdk" "$agent $keystore" default-context
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'provider=BCJSSE' "$work/probe.out" &&
+	   grep -q 'Peer certificate' "$work/server.log" && [ "$(peer_key 1)" = X25519MLKEM768 ]; then
+		ok "default context, key store: BCJSSE sends the client certificate"
+	else
+		bad "default context, client certificate: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(tail -2 "$work/server.log" | tr '\n' ' ')"
+	fi
+
+	# A server on it serves with that key.
+	jserve "$jdk" "$agent $keystore"
+	"$openssl" s_client -connect "127.0.0.1:$port" -groups X25519MLKEM768 -brief </dev/null \
+		>"$work/client.out" 2>&1 || true
+	reap
+	if grep -q "$hybrid" "$work/client.out" && grep -q 'SERVED provider=BCJSSE' "$work/jserver.out"; then
+		ok "default context, key store: a JVM server serves on BCJSSE"
+	else
+		bad "default context, JVM server: $(tr '\n' ' ' <"$work/jserver.out") $(tail -3 "$work/client.out" | tr '\n' ' ')"
+	fi
+
+	# 10. Attach after SunJSSE built the default context: the agent builds
+	# it again on BCJSSE, with the key store.
+	serve X25519MLKEM768:X25519 2 -Verify 1 -CAfile "$work/cert.pem"
+	probe "$jdk" "$keystore" late-default "$jar"
+	reap
+	if [ "$rc" -eq 0 ] && grep -q 'before provider=SunJSSE' "$work/probe.out" &&
+	   grep -q 'after provider=BCJSSE' "$work/probe.out" && [ "$(peer_key 2)" = X25519MLKEM768 ] &&
+	   [ "$(grep -c 'Peer certificate' "$work/server.log")" -eq 2 ]; then
+		ok "late attach, default context: SunJSSE before, BCJSSE and its client certificate after"
+	else
+		bad "late attach, default context: rc=$rc after '$(peer_key 2)' $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
+
+	# A default the application set holds its own key and trust managers:
+	# the attach leaves it.
+	probe "$jdk" "" late-own "$jar"
+	if [ "$rc" -eq 0 ] && grep -q 'late-own kept=true' "$work/probe.out"; then
+		ok "late attach, the application's own default context: kept"
+	else
+		bad "late attach, own default context: rc=$rc $(tr '\n' ' ' <"$work/probe.out") $(head -c 300 "$work/probe.err")"
+	fi
 done
 
 printf '\n%s passed, %s failed\n' "$pass" "$nfail"

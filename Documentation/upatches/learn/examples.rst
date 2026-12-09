@@ -286,11 +286,12 @@ java-pqc-tls
 
 JDK 21.0.13.1 offers classical groups alone in TLS, and JDK 25.0.5.1
 also offers ``X25519MLKEM768``. On a JDK without it, the agent registers
-BouncyCastle's JSSE provider in the first place, rewrites the two
+BouncyCastle's JSSE provider in the first place, which then builds the
+default ``SSLContext`` as well, and rewrites the two
 ``SSLContext.getInstance`` overloads that take a provider so that code
-pinning ``SunJSSE`` gets it too, and replaces the default
-``SSLContext``. BouncyCastle and ASM load through a class loader of
-their own, so they cannot clash with the application's copies.
+pinning ``SunJSSE`` gets it too. BouncyCastle and ASM load through a
+class loader of their own, so they cannot clash with the application's
+copies.
 
 The agent decides the key exchange. It leaves certificates and the
 algorithms an application uses outside TLS as they are, and it does not

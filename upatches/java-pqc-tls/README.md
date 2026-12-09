@@ -29,8 +29,13 @@ When a JVM starts with the agent, or the agent is attached to it:
    implements the protocol. Every other provider is left alone. The
    rewrite stays registered as a transformer, so another agent that
    retransforms `SSLContext` does not undo it.
-3. It replaces the JDK's default `SSLContext`, which `HttpsURLConnection`
-   and the default socket factories use.
+
+The default `SSLContext`, which `HttpsURLConnection` and the default
+socket factories use, then comes from BCJSSE as well. The JVM builds it
+on first use, and BCJSSE reads `javax.net.ssl.keyStore` and
+`javax.net.ssl.trustStore` for it as the JDK does. After an attach, the
+agent builds it again when SunJSSE built it before, and leaves a default
+that the application set itself.
 
 BouncyCastle and ASM ride as nested jars that a private class loader
 reads, with the platform class loader as its parent, so they cannot
@@ -101,6 +106,10 @@ For each JDK it checks that:
   `strict` is refused by it with `handshake_failure`;
 - after an attach to a running JVM, the handshake before it keeps the
   JDK's group and the one after it is hybrid;
+- the default context has the key of `javax.net.ssl.keyStore`: a client
+  on it sends its certificate and a JVM server on it serves, also when
+  SunJSSE built it before an attach, and an attach leaves a default
+  that the application set;
 - the pin rewrite survives another agent that retransforms
   `SSLContext`;
 - an application that registers its own BCJSSE gets `-1` and the agent's
@@ -108,10 +117,10 @@ For each JDK it checks that:
 - a JVM as the server, in `strict` mode, negotiates the hybrid group
   with an OpenSSL client and refuses one that offers X25519 alone.
 
-All 32 cases passed on JDK 21.0.13.1 and 25.0.5.1 on macOS arm64, with
-BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.6.1. Not tested: Java 8, 11
-and 17, Linux, loading the package through shirudo, and any application
-framework.
+All 40 cases passed on JDK 21.0.13.1 and 25.0.5.1 on Linux x86-64, with
+BouncyCastle 1.87, ASM 9.11.1 and OpenSSL 3.5.9, and the first 32 of
+them on macOS arm64 with OpenSSL 3.6.1. Not tested: Java 8, 11 and 17,
+loading the package through shirudo, and any application framework.
 
 ## Limits
 

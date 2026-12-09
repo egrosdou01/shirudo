@@ -16,8 +16,8 @@ import java.util.jar.JarFile;
 
 /*
  * Makes the JVM's TLS use hybrid ML-KEM key exchange: registers
- * BouncyCastle's JSSE provider ahead of the JDK's, redirects code that
- * pins SunJSSE, and replaces the JDK's default SSLContext.
+ * BouncyCastle's JSSE provider ahead of the JDK's, which then builds
+ * the default SSLContext too, and redirects code that pins SunJSSE.
  *
  * This class is all that sits on the system class path. BouncyCastle,
  * ASM and the installer ride as nested jars that a private class loader
@@ -34,12 +34,12 @@ public final class PqcTlsAgent {
 
 	/* -javaagent entry: JAVA_TOOL_OPTIONS names it for JVMs that start. */
 	public static void premain(String options, Instrumentation inst) throws Exception {
-		install(inst);
+		install(inst, false);
 	}
 
 	/* Attach entry: a JVM that runs already. Its open connections keep their keys. */
 	public static void agentmain(String options, Instrumentation inst) throws Exception {
-		install(inst);
+		install(inst, true);
 	}
 
 	private static File extract(Path dir, String name) throws IOException {
@@ -54,7 +54,7 @@ public final class PqcTlsAgent {
 		return out.toFile();
 	}
 
-	private static synchronized void install(Instrumentation inst) throws Exception {
+	private static synchronized void install(Instrumentation inst, boolean attached) throws Exception {
 		if (installed)
 			return;
 
@@ -74,7 +74,7 @@ public final class PqcTlsAgent {
 
 		try {
 			Class.forName("com.shirudo.pqctls.impl.Installer", true, loader)
-				.getMethod("install", Instrumentation.class).invoke(null, inst);
+				.getMethod("install", Instrumentation.class, boolean.class).invoke(null, inst, attached);
 		} catch (InvocationTargetException e) {
 			/* Fail closed: a JVM that cannot get the policy does not start, nor does an attach succeed. */
 			Throwable cause = e.getCause();
