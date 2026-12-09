@@ -279,8 +279,9 @@ java-pqc-tls
      - the JVMs that start with its ``-javaagent`` option, see
        :doc:`/upatches/write/java-agents`
    * - Enforces
-     - the JVM's TLS offers and takes the hybrid ``X25519MLKEM768``
-       group; in ``strict`` mode, only hybrid groups and TLS 1.3
+     - the JVM's TLS takes hybrid ML-KEM groups on TLS 1.3 alone, and
+       refuses a peer without them; in ``prefer`` mode, the hybrid
+       ``X25519MLKEM768`` first and classical groups after it
    * - Tree entry
      - none: the build fetches its libraries from Maven Central
 

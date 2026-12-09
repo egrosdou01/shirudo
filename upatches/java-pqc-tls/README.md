@@ -13,8 +13,8 @@ a JVM, and this agent does.
 
 Check the JDK first. In the tests below, JDK 25.0.5.1 negotiated
 `X25519MLKEM768` on its own and JDK 21.0.13.1 negotiated X25519. On a
-JDK that has the hybrid group, the agent adds the strict mode and the
-redirect of code that pins SunJSSE.
+JDK that has the hybrid group, the agent adds the strict mode, its
+default, and the redirect of code that pins SunJSSE.
 
 ## What it does
 
@@ -66,11 +66,13 @@ the agent, in `JAVA_TOOL_OPTIONS` or in a unit.
 
 | Mode | Behavior |
 |---|---|
-| `prefer` (default) | Hybrid groups first, classical groups when the peer has no hybrid. |
-| `strict` | The hybrid groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` on TLS 1.3, and nothing else. A peer without a hybrid group gets a `handshake_failure`. |
+| `strict` (default) | The hybrid groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` on TLS 1.3, and nothing else. A peer without a hybrid group gets a `handshake_failure`. |
+| `prefer` | Hybrid groups first, classical groups when the peer has no hybrid. |
 
 A Java upatch gets no options of its own from shirudo, so the mode is a
-system property.
+system property, and every JVM the package reaches without one runs in
+`strict` mode. A JVM that has to reach a peer without a hybrid group
+sets `prefer` in its own unit or command line.
 
 In `strict` mode the agent sets `jdk.tls.namedGroups` to the hybrid
 groups the JVM started with, or to all three when it named none, and

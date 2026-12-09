@@ -189,6 +189,7 @@ for jdk in $jdks; do
 	printf '== JDK %s (%s)\n' "$ver" "$jdk"
 	agent="-javaagent:$jar"
 	strict="-javaagent:$jar -Dshirudo.pqctls.mode=strict"
+	prefer="-javaagent:$jar -Dshirudo.pqctls.mode=prefer"
 	keystore="-Djavax.net.ssl.keyStore=$work/server.p12 -Djavax.net.ssl.keyStoreType=PKCS12"
 	keystore="$keystore -Djavax.net.ssl.keyStorePassword=changeit"
 
@@ -248,9 +249,10 @@ for jdk in $jdks; do
 		esac
 	done
 
-	# 4. Prefer mode keeps working against a peer with no hybrid group.
+	# 4. Prefer mode, asked for, keeps working against a peer with no
+	# hybrid group.
 	serve X25519 1
-	probe "$jdk" "$agent" tls
+	probe "$jdk" "$prefer" tls
 	reap
 	k=$(peer_key 1)
 	case $k in
@@ -266,14 +268,15 @@ for jdk in $jdks; do
 		;;
 	esac
 
-	# 5. Strict mode refuses it, and still takes a hybrid server.
+	# 5. Strict mode, the default, refuses it, and still takes a hybrid
+	# server.
 	serve X25519 1
-	probe "$jdk" "$strict" tls
+	probe "$jdk" "$agent" tls
 	reap
-	if [ "$rc" -ne 0 ] && grep -q FAIL "$work/probe.out"; then
-		ok "strict, classical-only server: refused"
+	if [ "$rc" -ne 0 ] && grep -q FAIL "$work/probe.out" && grep -q 'mode strict' "$work/probe.err"; then
+		ok "strict by default, classical-only server: refused"
 	else
-		bad "strict, classical-only server: rc=$rc $(cat "$work/probe.out")"
+		bad "strict by default, classical-only server: rc=$rc $(cat "$work/probe.out")"
 	fi
 	serve X25519MLKEM768 1
 	probe "$jdk" "$strict" pinned
@@ -493,7 +496,7 @@ for jdk in $jdks; do
 
 	# None of that reaches prefer mode.
 	serve X25519MLKEM768:X25519 1 -tls1_2
-	probe "$jdk" "$agent" tls
+	probe "$jdk" "$prefer" tls
 	reap
 	if [ "$rc" -eq 0 ] && grep -q 'provider=BCJSSE protocol=TLSv1.2' "$work/probe.out"; then
 		ok "prefer, server with TLS 1.2 alone: TLS 1.2"

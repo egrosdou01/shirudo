@@ -21,10 +21,10 @@ import javax.net.ssl.SSLSocketFactory;
  * the application's own copies of them.
  *
  * Mode, from the system property shirudo.pqctls.mode:
- *   prefer (default)  hybrid ML-KEM groups first, classical groups when a
- *                     peer has no hybrid
- *   strict            hybrid ML-KEM groups only and TLS 1.3 only, whatever
+ *   strict (default)  hybrid ML-KEM groups only and TLS 1.3 only, whatever
  *                     the application's properties and parameters ask for
+ *   prefer            hybrid ML-KEM groups first, classical groups when a
+ *                     peer has no hybrid
  */
 public final class Installer {
 	public static final String MODE = "shirudo.pqctls.mode";
@@ -143,7 +143,7 @@ public final class Installer {
 	 * SunJSSE's: BouncyCastle loads at once to replace it.
 	 */
 	public static void install(Instrumentation inst, Runnable fetch, boolean attached) throws Exception {
-		String mode = System.getProperty(MODE, "prefer");
+		String mode = System.getProperty(MODE, "strict");
 
 		if (!mode.equals("prefer") && !mode.equals("strict"))
 			throw new IllegalArgumentException(MODE + " is " + mode + ", not prefer or strict");
