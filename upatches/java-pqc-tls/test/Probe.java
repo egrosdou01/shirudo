@@ -50,6 +50,15 @@ public final class Probe {
 		}
 	}
 
+	/* Loads an agent into this JVM, as an attach from outside would. */
+	private static void loadAgent(String jar) throws Exception {
+		String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
+		VirtualMachine vm = VirtualMachine.attach(pid);
+
+		vm.loadAgent(jar);
+		vm.detach();
+	}
+
 	private static SSLContext context(String protocol, Object provider) throws Exception {
 		SSLContext ctx;
 
@@ -89,26 +98,15 @@ public final class Probe {
 			case "pinned-obj":
 				handshake("pinned-obj", context("TLS", Security.getProvider("SunJSSE")), port);
 				break;
-			case "late": {
+			case "late":
 				handshake("before", context("TLS", null), port);
-
-				String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
-				VirtualMachine vm = VirtualMachine.attach(pid);
-
-				vm.loadAgent(args[2]);
-				vm.detach();
+				loadAgent(args[2]);
 				handshake("after", context("TLS", null), port);
 				break;
-			}
-			case "retransform": {
-				String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
-				VirtualMachine vm = VirtualMachine.attach(pid);
-
-				vm.loadAgent(args[2]);
-				vm.detach();
+			case "retransform":
+				loadAgent(args[2]);
 				handshake("retransform", context("TLS", "SunJSSE"), port);
 				break;
-			}
 			case "app-bc": {
 				/* The application's own BouncyCastle, from the class path. */
 				Provider bc = new org.bouncycastle.jce.provider.BouncyCastleProvider();

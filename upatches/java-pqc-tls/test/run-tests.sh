@@ -142,6 +142,22 @@ peer_key() {
 	grep 'Peer Temp Key' "$work/server.log" | sed -n "${1}p" | sed 's/Peer Temp Key: //'
 }
 
+# jserve <jdk> <tool-options> <key store>: a JVM as the server, on the
+# next port, which serves one handshake. Its output is in
+# $work/jserver.out.
+jserve() {
+	port=$((port + 1))
+	JAVA_TOOL_OPTIONS=$2 "$1/bin/java" -cp "$work/cls:$appcp" ServerProbe "$port" "$3" \
+		>"$work/jserver.out" 2>"$work/jserver.err" &
+	spid=$!
+	i=0
+	until grep -q READY "$work/jserver.out" 2>/dev/null; do
+		i=$((i + 1))
+		[ $i -lt 100 ] || break
+		sleep 0.1
+	done
+}
+
 for jdk in $jdks; do
 	ver=$("$jdk/bin/java" -version 2>&1 | sed -n '1s/.*"\(.*\)".*/\1/p')
 	printf '== JDK %s (%s)\n' "$ver" "$jdk"
@@ -258,16 +274,7 @@ for jdk in $jdks; do
 
 	# 8. A JVM as the server: OpenSSL is the client.
 	for want in X25519MLKEM768 X25519; do
-		port=$((port + 1))
-		JAVA_TOOL_OPTIONS=$strict "$jdk/bin/java" -cp "$work/cls:$appcp" ServerProbe "$port" "$work/server.p12" \
-			>"$work/jserver.out" 2>"$work/jserver.err" &
-		spid=$!
-		i=0
-		until grep -q READY "$work/jserver.out" 2>/dev/null; do
-			i=$((i + 1))
-			[ $i -lt 100 ] || break
-			sleep 0.1
-		done
+		jserve "$jdk" "$strict" "$work/server.p12"
 		"$openssl" s_client -connect "127.0.0.1:$port" -groups "$want" -brief </dev/null \
 			>"$work/client.out" 2>&1 || true
 		reap
