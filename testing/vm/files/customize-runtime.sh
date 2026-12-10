@@ -32,12 +32,20 @@ set -- -q -y -o Dpkg::Options::=--force-confnew
 	set -- "$@" -o "Acquire::http::Proxy=$apt_http_proxy"
 [ -z "$apt_https_proxy" ] ||
 	set -- "$@" -o "Acquire::https::Proxy=$apt_https_proxy"
-apt-get "$@" update
 # Split the manifest into package names without expanding globs.
 set -f
 packages=$(cat "$inputs/packages")
-# shellcheck disable=SC2086
-apt-get "$@" install $packages
+# While an archive publishes, some of its addresses serve an index their
+# pool does not match yet. update then fails on the size of an index
+# file, or install on a 404 for a package the index names. Fetch the
+# index again. Packages already downloaded stay in apt's cache.
+for attempt in 1 2 3 4 5; do
+	# shellcheck disable=SC2086
+	apt-get "$@" update && apt-get "$@" install $packages && break
+	[ "$attempt" -lt 5 ] || exit 1
+	printf 'apt-get failed; retrying in %ss\n' $((attempt * 15)) >&2
+	sleep $((attempt * 15))
+done
 set +f
 
 if [ -f "$inputs/setup.sh" ]; then
