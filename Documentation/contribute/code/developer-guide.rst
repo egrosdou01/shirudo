@@ -266,7 +266,7 @@ and LuaJIT archives.
       $ make target
 
    ``make target`` runs ``make target-deps`` first. It builds OpenSSL
-   3.5.10, libcurl 8.18.0 and tpm2-tss 4.2.0 under ``build/target-deps``
+   3.5.10, libcurl 8.24.0 and tpm2-tss 4.2.0 under ``build/target-deps``
    and stages every archive in ``build/target-deps/lib``. The build
    fails if the OpenSSL or curl tarball does not match the SHA-256 in
    :src:`Makefile.target-deps`, or if the tpm2-tss checkout is not at

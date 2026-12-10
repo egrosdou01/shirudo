@@ -18,8 +18,8 @@ OPENSSL_VERSION=3.5.10
 OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 ELFUTILS_VERSION=0.197
 ELFUTILS_SHA256=1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904
-CURL_VERSION=8.18.0
-CURL_SHA256=40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
+CURL_VERSION=8.24.0
+CURL_SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 TSS_VERSION=4.2.0
 TSS_COMMIT=506c5e6db0c8514f321dc16a0da2580483f3df04
 
@@ -85,13 +85,19 @@ fetch "https://curl.se/download/curl-$CURL_VERSION.tar.xz" "$CURL_SHA256"
 		--with-zlib="$prefix" \
 		--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
 		--with-ca-path=/etc/ssl/certs \
+		--disable-alt-svc --disable-bearer-auth --disable-digest-auth \
+		--disable-kerberos-auth --disable-negotiate-auth --disable-cookies \
+		--disable-dateparse --disable-doh \
+		--disable-form-api --disable-get-easy-options --disable-headers-api \
+		--disable-hsts --disable-ipfs --disable-mime --disable-netrc \
+		--disable-websockets --disable-ares --enable-threaded-resolver \
 		--without-libpsl --without-brotli --without-zstd \
 		--without-nghttp2 --without-nghttp3 --without-ngtcp2 \
 		--without-libidn2 --without-librtmp --without-libssh2 \
 		--without-libssh --without-libgsasl \
 		--disable-ldap --disable-ldaps --disable-rtsp --disable-dict \
 		--disable-telnet --disable-tftp --disable-pop3 --disable-imap \
-		--disable-smtp --disable-gopher --disable-mqtt --disable-smb \
+		--disable-smtp --disable-gopher --disable-mqtt \
 		--disable-ftp --disable-file --disable-manual --disable-docs &&
 	make -j"$jobs" && make install)
 

@@ -31,7 +31,7 @@ done
 pc "$W/openssl/lib" openssl 3.5.10
 echo ssl >"$W/openssl/lib/libssl.a"
 echo crypto >"$W/openssl/lib/libcrypto.a"
-pc "$W/curl/lib" libcurl 8.18.0
+pc "$W/curl/lib" libcurl 8.24.0
 echo curl >"$W/curl/lib/libcurl.a"
 pc "$W/deps/lib" tss2-esys 4.1.3
 echo esys >"$W/deps/lib/libtss2-esys.a"

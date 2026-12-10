@@ -9,7 +9,7 @@
 set -eu
 
 OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
-CURL_SHA256=40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
+CURL_SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 TSS_COMMIT=506c5e6db0c8514f321dc16a0da2580483f3df04
 
 cache=/host/build/lvh-target-deps
@@ -40,7 +40,7 @@ if [ -s "$cache/openssl/lib/libcrypto.a" ] &&
 fi
 
 rm -rf "$openssl" "$curl_prefix" "$tss" \
-	/tmp/openssl-3.5.10 /tmp/curl-8.18.0
+	/tmp/openssl-3.5.10 /tmp/curl-8.24.0
 mkdir -p "$tss/lib"
 
 curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz \
@@ -54,12 +54,12 @@ cd /tmp/openssl-3.5.10
 make -j4
 make install_sw
 
-curl -fsSL https://curl.se/download/curl-8.18.0.tar.xz \
-	-o /tmp/curl-8.18.0.tar.xz
-printf '%s  %s\n' "$CURL_SHA256" /tmp/curl-8.18.0.tar.xz |
+curl -fsSL https://curl.se/download/curl-8.24.0.tar.xz \
+	-o /tmp/curl-8.24.0.tar.xz
+printf '%s  %s\n' "$CURL_SHA256" /tmp/curl-8.24.0.tar.xz |
 	sha256sum -c --quiet
-tar -C /tmp -xf /tmp/curl-8.18.0.tar.xz
-cd /tmp/curl-8.18.0
+tar -C /tmp -xf /tmp/curl-8.24.0.tar.xz
+cd /tmp/curl-8.24.0
 PKG_CONFIG_PATH="$openssl/lib/pkgconfig" \
 CPPFLAGS="-I$openssl/include" \
 LDFLAGS="-L$openssl/lib" \
@@ -70,13 +70,19 @@ LDFLAGS="-L$openssl/lib" \
 	--with-ca-path=/etc/ssl/certs \
 	--enable-static \
 	--disable-shared \
+	--disable-alt-svc --disable-bearer-auth --disable-digest-auth \
+	--disable-kerberos-auth --disable-negotiate-auth --disable-cookies \
+	--disable-dateparse --disable-doh \
+	--disable-form-api --disable-get-easy-options --disable-headers-api \
+	--disable-hsts --disable-ipfs --disable-mime --disable-netrc \
+	--disable-websockets --disable-ares --enable-threaded-resolver \
 	--without-libpsl --without-brotli --without-zstd \
 	--without-nghttp2 --without-nghttp3 --without-ngtcp2 \
 	--without-libidn2 --without-librtmp --without-libssh2 \
 	--without-libssh --without-libgsasl --without-winidn \
 	--disable-ldap --disable-ldaps --disable-rtsp --disable-dict \
 	--disable-telnet --disable-tftp --disable-pop3 --disable-imap \
-	--disable-smtp --disable-gopher --disable-mqtt --disable-smb \
+	--disable-smtp --disable-gopher --disable-mqtt \
 	--disable-ftp --disable-file --disable-manual --disable-docs
 make -j4
 make install
