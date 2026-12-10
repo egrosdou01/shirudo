@@ -33,7 +33,7 @@ echo ssl >"$W/openssl/lib/libssl.a"
 echo crypto >"$W/openssl/lib/libcrypto.a"
 pc "$W/curl/lib" libcurl 8.24.0
 echo curl >"$W/curl/lib/libcurl.a"
-pc "$W/deps/lib" tss2-esys 4.1.3
+pc "$W/deps/lib" tss2-esys 4.2.1
 echo esys >"$W/deps/lib/libtss2-esys.a"
 cp "$W/openssl/lib/libssl.a" "$W/openssl/lib/libcrypto.a" \
 	"$W/sys/libelf.a" "$W/sys/libz.a" "$W/deps/lib/"
@@ -96,7 +96,7 @@ test_expect_success 'a target package lists its static closure and libbpf' '
 	run sh "$S" "$W/out/$T" &&
 	doc $T "[.packages[].name] | sort == [\"curl\", \"libbpf\", \"libc6-dev\", \"libelf-dev\", \"libgcc-14-dev\", \"openssl\", \"shirudo-target\", \"tpm2-tss\", \"zlib1g-dev\"]" &&
 	doc $T ".packages[] | select(.name == \"openssl\") | .versionInfo == \"3.5.10\"" &&
-	doc $T ".packages[] | select(.name == \"tpm2-tss\") | .versionInfo == \"4.1.3\"" &&
+	doc $T ".packages[] | select(.name == \"tpm2-tss\") | .versionInfo == \"4.2.1\"" &&
 	doc $T "[.relationships[] | select(.relationshipType == \"CONTAINS\")] | length == 8"
 '
 

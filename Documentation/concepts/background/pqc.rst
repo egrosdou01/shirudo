@@ -228,7 +228,7 @@ version 0.11, which has no release date [#libtpms]_.
 
 We are looking into ML-DSA attestation keys and ML-KEM endorsement keys
 for TPMs that have them. tpm2-tss and the kernel have to change as
-well. tpm2-tss 4.2.0, which the target build pins, defines neither
+well. tpm2-tss 4.2.1, which the target build pins, defines neither
 algorithm. The kernel that shirudo requires limits a TPM command or
 response to 4096 bytes, and an ML-DSA-87 signature has 4627.
 

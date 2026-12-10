@@ -533,7 +533,7 @@ target-deps`` first.
    * - Network access to the OpenSSL and curl release downloads and to
        the tpm2-tss Git repository
      - ``make target-deps`` builds OpenSSL 3.5.10, libcurl 8.24.0 and
-       tpm2-tss 4.2.0 from source as static archives. It checks each
+       tpm2-tss 4.2.1 from source as static archives. It checks each
        tarball against the SHA-256 in ``Makefile.target-deps`` and the
        tpm2-tss checkout against the commit recorded there. Set
        ``TARGET_DEPS_PREBUILT=1`` and ``SHIRUDO_TARGET_PKG_CONFIG_PATH``

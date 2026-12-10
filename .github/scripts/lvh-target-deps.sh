@@ -10,7 +10,7 @@ set -eu
 
 OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 CURL_SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
-TSS_COMMIT=506c5e6db0c8514f321dc16a0da2580483f3df04
+TSS_COMMIT=624f6ab3b4f277c18ac6d96054e15705f1f066c8
 
 cache=/host/build/lvh-target-deps
 openssl=/tmp/shirudo-openssl
@@ -87,7 +87,7 @@ LDFLAGS="-L$openssl/lib" \
 make -j4
 make install
 
-git clone --depth 1 --branch 4.2.0 \
+git clone --depth 1 --branch 4.2.1 \
 	https://github.com/tpm2-software/tpm2-tss.git \
 	"$tss/tpm2-tss"
 cd "$tss/tpm2-tss"
