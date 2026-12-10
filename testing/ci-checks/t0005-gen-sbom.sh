@@ -28,7 +28,7 @@ echo zlib >"$W/sys/libz.a"
 for archive in libc.a libm.a libgcc.a libgcc_eh.a rcrt1.o; do
 	printf '%s\n' "$archive" >"$W/sys/$archive"
 done
-pc "$W/openssl/lib" openssl 3.5.9
+pc "$W/openssl/lib" openssl 3.5.10
 echo ssl >"$W/openssl/lib/libssl.a"
 echo crypto >"$W/openssl/lib/libcrypto.a"
 pc "$W/curl/lib" libcurl 8.18.0
@@ -95,7 +95,7 @@ T=shirudo-target_1.0_amd64.deb
 test_expect_success 'a target package lists its static closure and libbpf' '
 	run sh "$S" "$W/out/$T" &&
 	doc $T "[.packages[].name] | sort == [\"curl\", \"libbpf\", \"libc6-dev\", \"libelf-dev\", \"libgcc-14-dev\", \"openssl\", \"shirudo-target\", \"tpm2-tss\", \"zlib1g-dev\"]" &&
-	doc $T ".packages[] | select(.name == \"openssl\") | .versionInfo == \"3.5.9\"" &&
+	doc $T ".packages[] | select(.name == \"openssl\") | .versionInfo == \"3.5.10\"" &&
 	doc $T ".packages[] | select(.name == \"tpm2-tss\") | .versionInfo == \"4.1.3\"" &&
 	doc $T "[.relationships[] | select(.relationshipType == \"CONTAINS\")] | length == 8"
 '

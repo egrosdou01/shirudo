@@ -69,8 +69,8 @@ distribution, build OpenSSL into a prefix of its own the way
 
    .. code-block:: console
 
-      $ curl -fsSLO https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
-      $ tar -xf openssl-3.5.9.tar.gz && cd openssl-3.5.9
+      $ curl -fsSLO https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+      $ tar -xf openssl-3.5.10.tar.gz && cd openssl-3.5.10
 
    Compare the archive with the SHA-256 that ``vm-toolchain.sh`` pins
    before you build it.
@@ -266,7 +266,7 @@ and LuaJIT archives.
       $ make target
 
    ``make target`` runs ``make target-deps`` first. It builds OpenSSL
-   3.5.9, libcurl 8.18.0 and tpm2-tss 4.2.0 under ``build/target-deps``
+   3.5.10, libcurl 8.18.0 and tpm2-tss 4.2.0 under ``build/target-deps``
    and stages every archive in ``build/target-deps/lib``. The build
    fails if the OpenSSL or curl tarball does not match the SHA-256 in
    :src:`Makefile.target-deps`, or if the tpm2-tss checkout is not at

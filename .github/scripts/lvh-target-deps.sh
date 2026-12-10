@@ -8,7 +8,7 @@
 
 set -eu
 
-OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 CURL_SHA256=40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
 TSS_COMMIT=506c5e6db0c8514f321dc16a0da2580483f3df04
 
@@ -40,15 +40,15 @@ if [ -s "$cache/openssl/lib/libcrypto.a" ] &&
 fi
 
 rm -rf "$openssl" "$curl_prefix" "$tss" \
-	/tmp/openssl-3.5.9 /tmp/curl-8.18.0
+	/tmp/openssl-3.5.10 /tmp/curl-8.18.0
 mkdir -p "$tss/lib"
 
-curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
-	-o /tmp/openssl-3.5.9.tar.gz
-printf '%s  %s\n' "$OPENSSL_SHA256" /tmp/openssl-3.5.9.tar.gz |
+curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz \
+	-o /tmp/openssl-3.5.10.tar.gz
+printf '%s  %s\n' "$OPENSSL_SHA256" /tmp/openssl-3.5.10.tar.gz |
 	sha256sum -c --quiet
-tar -C /tmp -xf /tmp/openssl-3.5.9.tar.gz
-cd /tmp/openssl-3.5.9
+tar -C /tmp -xf /tmp/openssl-3.5.10.tar.gz
+cd /tmp/openssl-3.5.10
 ./Configure --prefix="$openssl" --openssldir=/etc/ssl \
 	--libdir=lib no-shared no-module no-docs no-tests no-apps
 make -j4
