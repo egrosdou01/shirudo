@@ -72,9 +72,8 @@ setup() {
 		set -- "$@" lcov
 	fi
 	if [ "${VM:-1}" != 0 ]; then
-		set -- "$@" autoconf autoconf-archive automake cloud-image-utils \
-			dracut-core file isc-dhcp-client libguestfs-tools libltdl-dev \
-			libtool libzstd-dev qemu-system-x86 qemu-utils swtpm \
+		set -- "$@" cloud-image-utils dracut-core file isc-dhcp-client \
+			libguestfs-tools libltdl-dev libzstd-dev qemu-system-x86 qemu-utils swtpm \
 			swtpm-tools tpm2-tools libtss2-tcti-swtpm0t64
 	fi
 	mkdir -p build

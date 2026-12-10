@@ -60,6 +60,7 @@ apt-get install -y --no-install-recommends \
 	cryptsetup-bin \
 	e2fsprogs \
 	curl \
+	gnupg \
 	git \
 	pkg-config \
 	python3 \

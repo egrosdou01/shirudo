@@ -10,7 +10,9 @@ set -eu
 
 OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 CURL_SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
-TSS_COMMIT=624f6ab3b4f277c18ac6d96054e15705f1f066c8
+TSS_VERSION=4.2.1
+TSS_SHA256=d4aadbc1610876385a370494bbfd7d994356f446dff60cd09eea5933befb1471
+TSS_SIGNER_FINGERPRINT=DF46949295D2AA0F3479BF4A965B305B2BFAB54E
 
 cache=/host/build/lvh-target-deps
 openssl=/tmp/shirudo-openssl
@@ -40,7 +42,7 @@ if [ -s "$cache/openssl/lib/libcrypto.a" ] &&
 fi
 
 rm -rf "$openssl" "$curl_prefix" "$tss" \
-	/tmp/openssl-3.5.10 /tmp/curl-8.24.0
+	/tmp/openssl-3.5.10 /tmp/curl-8.24.0 "/tmp/tpm2-tss-$TSS_VERSION"
 mkdir -p "$tss/lib"
 
 curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz \
@@ -87,17 +89,30 @@ LDFLAGS="-L$openssl/lib" \
 make -j4
 make install
 
-git clone --depth 1 --branch 4.2.1 \
-	https://github.com/tpm2-software/tpm2-tss.git \
-	"$tss/tpm2-tss"
-cd "$tss/tpm2-tss"
-tss_head=$(git rev-parse HEAD)
-[ "$tss_head" = "$TSS_COMMIT" ] || {
-	printf 'tpm2-tss is at %s, not at the pinned %s\n' \
-		"$tss_head" "$TSS_COMMIT" >&2
+TSS_TARBALL="/tmp/tpm2-tss-$TSS_VERSION.tar.gz"
+TSS_SIGNATURE="$TSS_TARBALL.asc"
+TSS_SIGNER_KEY=/tmp/tpm2-tss-release-key.asc
+TSS_KEYRING=/tmp/tpm2-tss-release-key.gpg
+curl -fsSL --retry 3 \
+	"https://github.com/tpm2-software/tpm2-tss/releases/download/$TSS_VERSION/tpm2-tss-$TSS_VERSION.tar.gz" \
+	-o "$TSS_TARBALL"
+printf '%s  %s\n' "$TSS_SHA256" "$TSS_TARBALL" | sha256sum -c --quiet
+curl -fsSL --retry 3 \
+	"https://github.com/tpm2-software/tpm2-tss/releases/download/$TSS_VERSION/tpm2-tss-$TSS_VERSION.tar.gz.asc" \
+	-o "$TSS_SIGNATURE"
+curl -fsSL --retry 3 https://github.com/moritzbuhl.gpg \
+	-o "$TSS_SIGNER_KEY"
+fingerprint=$(gpg --batch --with-colons --show-keys "$TSS_SIGNER_KEY" |
+	awk -F: '$1 == "fpr" { print $10; exit }')
+[ "$fingerprint" = "$TSS_SIGNER_FINGERPRINT" ] || {
+	printf 'tpm2-tss signing key has fingerprint %s, not the pinned key\n' \
+		"$fingerprint" >&2
 	exit 1
 }
-./bootstrap
+gpg --batch --yes --dearmor --output "$TSS_KEYRING" "$TSS_SIGNER_KEY"
+gpgv --keyring "$TSS_KEYRING" "$TSS_SIGNATURE" "$TSS_TARBALL"
+tar -C /tmp -xf "$TSS_TARBALL"
+cd "/tmp/tpm2-tss-$TSS_VERSION"
 PKG_CONFIG_PATH="$openssl/lib/pkgconfig" \
 ./configure \
 	--prefix="$tss" \

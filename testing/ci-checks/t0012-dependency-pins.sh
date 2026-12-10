@@ -34,25 +34,30 @@ openssl_sum=$(pin OPENSSL_SHA256)
 curl_v=$(pin CURL_VERSION)
 curl_sum=$(pin CURL_SHA256)
 tss_v=$(pin TSS_VERSION)
-tss_commit=$(pin TSS_COMMIT)
+tss_sum=$(pin TSS_SHA256)
+tss_fingerprint=$(pin TSS_SIGNER_FINGERPRINT)
 
 test_expect_success 'Makefile.target-deps records a version and a pin for each source' '
 	test -n "$openssl_v" && test -n "$curl_v" && test -n "$tss_v" &&
-	printf "%s\n" "$openssl_sum" "$curl_sum" | grep -c -E "^[0-9a-f]{64}$" |
-		grep -q -x 2 &&
-	printf "%s\n" "$tss_commit" | grep -q -E "^[0-9a-f]{40}$"
+	printf "%s\n" "$openssl_sum" "$curl_sum" "$tss_sum" |
+		grep -c -E "^[0-9a-f]{64}$" | grep -q -x 3 &&
+	test "$tss_fingerprint" = DF46949295D2AA0F3479BF4A965B305B2BFAB54E
 '
 
 test_expect_success 'the LVH guest builds the three sources at those pins' '
 	names "$scripts/lvh-target-deps.sh" "openssl-$openssl_v.tar.gz" \
 		"$openssl_sum" "curl-$curl_v.tar.xz" "$curl_sum" \
-		"--branch $tss_v" "$tss_commit"
+		"tpm2-tss-\$TSS_VERSION.tar.gz" "TSS_VERSION=$tss_v" \
+		"TSS_SHA256=$tss_sum" \
+		"TSS_SIGNER_FINGERPRINT=$tss_fingerprint"
 '
 
 test_expect_success 'the MemorySanitizer libraries are built at those pins' '
 	names "$scripts/msan-deps.sh" "OPENSSL_VERSION=$openssl_v" \
 		"$openssl_sum" "CURL_VERSION=$curl_v" "$curl_sum" \
-		"TSS_VERSION=$tss_v" "$tss_commit"
+		"tpm2-tss-\$TSS_VERSION.tar.gz" "TSS_VERSION=$tss_v" \
+		"TSS_SHA256=$tss_sum" \
+		"TSS_SIGNER_FINGERPRINT=$tss_fingerprint"
 '
 
 test_expect_success 'every other OpenSSL build takes the same tarball' '

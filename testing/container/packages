@@ -1,6 +1,3 @@
-autoconf
-autoconf-archive
-automake
 build-essential
 ca-certificates
 cryptsetup-bin
@@ -9,14 +6,14 @@ dpkg-dev
 e2fsprogs
 file
 git
-gpg
+gnupg
+gpgv
 lcov
 libcurl4-openssl-dev
 libelf-dev
 libltdl-dev
 libluajit-5.1-dev
 libssl-dev
-libtool
 libtpms-dev
 libtss2-dev
 libzstd-dev

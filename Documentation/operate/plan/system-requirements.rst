@@ -530,16 +530,16 @@ target-deps`` first.
 
    * - Requirement
      - Reason
-   * - Network access to the OpenSSL and curl release downloads and to
-       the tpm2-tss Git repository
+   * - Network access to OpenSSL, curl and tpm2-tss release downloads,
+       signatures, and the tpm2-tss signing key
      - ``make target-deps`` builds OpenSSL 3.5.10, libcurl 8.24.0 and
        tpm2-tss 4.2.1 from source as static archives. It checks each
        tarball against the SHA-256 in ``Makefile.target-deps`` and the
-       tpm2-tss checkout against the commit recorded there. Set
+       tpm2-tss signature against its pinned maintainer key. Set
        ``TARGET_DEPS_PREBUILT=1`` and ``SHIRUDO_TARGET_PKG_CONFIG_PATH``
        to use prebuilt ones.
-   * - autoconf, automake, libtool and autoconf-archive
-     - tpm2-tss's ``bootstrap`` script.
+   * - ``gnupg``
+     - Checks the tpm2-tss release signature with ``gpg`` and ``gpgv``.
    * - Static ``libelf.a``, ``libz.a``, ``libzstd.a`` and
        ``libluajit-5.1.a`` with GC64
      - Taken from the first of ``/usr/lib/<multiarch>``, ``/usr/lib64``

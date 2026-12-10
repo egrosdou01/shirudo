@@ -20,9 +20,6 @@ apt-get install -y --no-install-recommends \
 	e2fsprogs \
 	python3 \
 	pkg-config \
-	autoconf \
-	autoconf-archive \
-	automake \
 	doxygen \
 	libacl1-dev \
 	libftdi1-dev \
@@ -35,8 +32,6 @@ apt-get install -y --no-install-recommends \
 	libzstd-dev \
 	libcurl4-openssl-dev \
 	libjson-c-dev \
-	libtool \
-	libtool-bin \
 	libltdl-dev \
 	libusb-1.0-0-dev \
 	libluajit-5.1-dev \
@@ -47,6 +42,8 @@ apt-get install -y --no-install-recommends \
 	binutils \
 	file \
 	jq \
+	gnupg \
+	gpgv \
 	git
 
 sh .github/scripts/install-static-libcrypto-deps.sh

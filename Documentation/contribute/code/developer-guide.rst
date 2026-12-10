@@ -255,9 +255,8 @@ OpenSSL, libcurl and tpm2-tss that ``make target-deps`` builds from
 source, and the distribution's static ``libelf``, ``zlib``, ``zstd``
 and LuaJIT archives.
 
-1. Install the static archives and the tools the tpm2-tss build needs.
-   CI installs ``autoconf``, ``autoconf-archive``, ``automake``,
-   ``libtool``, ``libltdl-dev`` and ``libzstd-dev`` for this on Ubuntu.
+1. Install the static archives, ``libzstd-dev`` and ``gnupg``. The
+   tpm2-tss release tarball includes its generated configure script.
 
 2. Build the dependencies and the binary:
 
@@ -268,13 +267,14 @@ and LuaJIT archives.
    ``make target`` runs ``make target-deps`` first. It builds OpenSSL
    3.5.10, libcurl 8.24.0 and tpm2-tss 4.2.1 under ``build/target-deps``
    and stages every archive in ``build/target-deps/lib``. The build
-   fails if the OpenSSL or curl tarball does not match the SHA-256 in
-   :src:`Makefile.target-deps`, or if the tpm2-tss checkout is not at
-   the commit recorded there. To build another version, pass its hash
-   as well, for example
+   fails if a release archive does not match the SHA-256 in
+   :src:`Makefile.target-deps`, or if the tpm2-tss signature does not
+   match the pinned maintainer key. To build another version, pass its
+   hash as well, for example
    ``make target-deps OPENSSL_VERSION=<version> OPENSSL_SHA256=<hash>``.
    For curl and tpm2-tss the variables are ``CURL_SHA256`` and
-   ``TSS_COMMIT``.
+   ``TSS_SHA256``. The TPM2-TSS signer key fingerprint is
+   ``TSS_SIGNER_FINGERPRINT``.
 
 3. Verify that the result is a static PIE without an interpreter,
    shared dependencies or library search paths:

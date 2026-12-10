@@ -34,18 +34,17 @@ override TARGET_CURL_PREFIX := $(call target-absolute,$(TARGET_CURL_PREFIX))
 override TARGET_SOURCE_DIR := $(call target-absolute,$(TARGET_SOURCE_DIR))
 
 # OpenSSL 3.5 is the LTS release that introduced ML-DSA and ML-KEM.
-# A download is only authenticated by the TLS certificate of its site,
-# so each tarball is checked against the SHA-256 below and the tpm2-tss
-# checkout against the commit. A build of another version passes the
-# matching hash or commit on the command line. The commit is read from
-# .git/HEAD, since git refuses to run in a checkout that another user
-# owns.
+# Each release archive is checked against the SHA-256 below. The
+# tpm2-tss archive also has a detached signature checked with its pinned
+# maintainer key. A build of another version passes matching pins on the
+# command line.
 OPENSSL_VERSION ?= 3.5.10
 OPENSSL_SHA256 ?= 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 CURL_VERSION ?= 8.24.0
 CURL_SHA256 ?= fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 TSS_VERSION ?= 4.2.1
-TSS_COMMIT ?= 624f6ab3b4f277c18ac6d96054e15705f1f066c8
+TSS_SHA256 ?= d4aadbc1610876385a370494bbfd7d994356f446dff60cd09eea5933befb1471
+TSS_SIGNER_FINGERPRINT ?= DF46949295D2AA0F3479BF4A965B305B2BFAB54E
 
 TARGET_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || gcc -print-multiarch)
 
@@ -89,6 +88,10 @@ CURL_SOURCE := $(TARGET_SOURCE_DIR)/curl-$(CURL_VERSION)
 CURL_STAMP := $(TARGET_CURL_PREFIX)/.built
 
 TSS_SOURCE := $(TARGET_SOURCE_DIR)/tpm2-tss-$(TSS_VERSION)
+TSS_TARBALL := $(TARGET_SOURCE_DIR)/tpm2-tss-$(TSS_VERSION).tar.gz
+TSS_SIGNATURE := $(TSS_TARBALL).asc
+TSS_SIGNER_KEY := $(TARGET_SOURCE_DIR)/tpm2-tss-release-key.asc
+TSS_KEYRING := $(TARGET_SOURCE_DIR)/tpm2-tss-release-key.gpg
 TSS_STAMP := $(TARGET_STATIC_LIBDIR)/.tpm2-tss-built
 STATIC_ARCHIVES_STAMP := $(TARGET_STATIC_LIBDIR)/.system-archives-staged
 ENV_FILE := $(TARGET_DEPS_DIR)/target.env
@@ -176,16 +179,28 @@ $(CURL_STAMP): $(OPENSSL_STAMP)
 
 $(TSS_STAMP): Makefile.target-deps $(OPENSSL_STAMP)
 	@mkdir -p "$(TARGET_SOURCE_DIR)" "$(TARGET_STATIC_LIBDIR)"
-	@if test ! -d "$(TSS_SOURCE)"; then \
-		git clone --depth 1 --branch "$(TSS_VERSION)" \
-			https://github.com/tpm2-software/tpm2-tss.git "$(TSS_SOURCE)"; \
+	$(call fetch-source,https://github.com/tpm2-software/tpm2-tss/releases/download/$(TSS_VERSION)/tpm2-tss-$(TSS_VERSION).tar.gz,$(TSS_TARBALL),$(TSS_SHA256))
+	@if test ! -f "$(TSS_SIGNATURE)"; then \
+		curl -fsSL "https://github.com/tpm2-software/tpm2-tss/releases/download/$(TSS_VERSION)/tpm2-tss-$(TSS_VERSION).tar.gz.asc" \
+			-o "$(TSS_SIGNATURE).part" && \
+		mv "$(TSS_SIGNATURE).part" "$(TSS_SIGNATURE)"; \
 	fi
-	@test "$$(cat "$(TSS_SOURCE)/.git/HEAD")" = "$(TSS_COMMIT)" || { \
-		printf 'shirudo: %s is not at the pinned commit %s\n' \
-			"$(TSS_SOURCE)" "$(TSS_COMMIT)" >&2; \
+	@if test ! -f "$(TSS_SIGNER_KEY)"; then \
+		curl -fsSL https://github.com/moritzbuhl.gpg \
+			-o "$(TSS_SIGNER_KEY).part" && \
+		mv "$(TSS_SIGNER_KEY).part" "$(TSS_SIGNER_KEY)"; \
+	fi
+	@fingerprint=$$(gpg --batch --with-colons --show-keys "$(TSS_SIGNER_KEY)" | \
+		awk -F: '$$1 == "fpr" { print $$10; exit }'); \
+	test "$$fingerprint" = "$(TSS_SIGNER_FINGERPRINT)" || { \
+		printf 'shirudo: TPM2-TSS signing key has fingerprint %s, expected %s\n' \
+			"$$fingerprint" "$(TSS_SIGNER_FINGERPRINT)" >&2; \
 		exit 1; \
 	}
-	@cd "$(TSS_SOURCE)" && ./bootstrap
+	@gpg --batch --yes --dearmor --output "$(TSS_KEYRING)" "$(TSS_SIGNER_KEY)"
+	@gpgv --keyring "$(TSS_KEYRING)" "$(TSS_SIGNATURE)" "$(TSS_TARBALL)"
+	@rm -rf "$(TSS_SOURCE)"
+	@tar -C "$(TARGET_SOURCE_DIR)" -xf "$(TSS_TARBALL)"
 	@cd "$(TSS_SOURCE)" && \
 		PKG_CONFIG_PATH="$(OPENSSL_PKG_CONFIG_PATH)" \
 		./configure \

@@ -155,7 +155,7 @@ target_components() {
 		"$libdir/libtss2-esys.a" ||
 		die "$libdir/libtss2-esys.a is not the one tss2-esys.pc describes"
 	component tpm2-tss "$v" BSD-2-Clause \
-		"git+https://github.com/tpm2-software/tpm2-tss.git@$v" \
+		"https://github.com/tpm2-software/tpm2-tss/releases/download/$v/tpm2-tss-$v.tar.gz" \
 		"pkg:generic/tpm2-tss@$v" '' \
 		"$(cpe tpm2_software_stack_project tpm2_software_stack "$v")"
 

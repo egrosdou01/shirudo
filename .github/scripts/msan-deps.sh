@@ -21,7 +21,8 @@ ELFUTILS_SHA256=1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904
 CURL_VERSION=8.24.0
 CURL_SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 TSS_VERSION=4.2.1
-TSS_COMMIT=624f6ab3b4f277c18ac6d96054e15705f1f066c8
+TSS_SHA256=d4aadbc1610876385a370494bbfd7d994356f446dff60cd09eea5933befb1471
+TSS_SIGNER_FINGERPRINT=DF46949295D2AA0F3479BF4A965B305B2BFAB54E
 
 CC=${CC:-clang-23}
 prefix=${MSAN_PREFIX:-/tmp/shirudo-msan}
@@ -101,17 +102,34 @@ fetch "https://curl.se/download/curl-$CURL_VERSION.tar.xz" "$CURL_SHA256"
 		--disable-ftp --disable-file --disable-manual --disable-docs &&
 	make -j"$jobs" && make install)
 
-[ -d "$work/tpm2-tss-$TSS_VERSION" ] ||
-	git clone --quiet --depth 1 --branch "$TSS_VERSION" \
-		https://github.com/tpm2-software/tpm2-tss.git \
-		"$work/tpm2-tss-$TSS_VERSION"
-tss_head=$(git -C "$work/tpm2-tss-$TSS_VERSION" rev-parse HEAD)
-[ "$tss_head" = "$TSS_COMMIT" ] || {
-	printf 'tpm2-tss is at %s, not at the pinned %s\n' \
-		"$tss_head" "$TSS_COMMIT" >&2
+TSS_TARBALL="$work/tpm2-tss-$TSS_VERSION.tar.gz"
+TSS_SIGNATURE="$TSS_TARBALL.asc"
+TSS_SIGNER_KEY="$work/tpm2-tss-release-key.asc"
+TSS_KEYRING="$work/tpm2-tss-release-key.gpg"
+[ -f "$TSS_TARBALL" ] ||
+	curl -fsSL --retry 3 \
+		"https://github.com/tpm2-software/tpm2-tss/releases/download/$TSS_VERSION/tpm2-tss-$TSS_VERSION.tar.gz" \
+		-o "$TSS_TARBALL"
+printf '%s  %s\n' "$TSS_SHA256" "$TSS_TARBALL" |
+	sha256sum -c --quiet
+[ -f "$TSS_SIGNATURE" ] ||
+	curl -fsSL --retry 3 \
+		"https://github.com/tpm2-software/tpm2-tss/releases/download/$TSS_VERSION/tpm2-tss-$TSS_VERSION.tar.gz.asc" \
+		-o "$TSS_SIGNATURE"
+[ -f "$TSS_SIGNER_KEY" ] ||
+	curl -fsSL --retry 3 https://github.com/moritzbuhl.gpg \
+		-o "$TSS_SIGNER_KEY"
+fingerprint=$(gpg --batch --with-colons --show-keys "$TSS_SIGNER_KEY" |
+	awk -F: '$1 == "fpr" { print $10; exit }')
+[ "$fingerprint" = "$TSS_SIGNER_FINGERPRINT" ] || {
+	printf 'tpm2-tss signing key has fingerprint %s, not the pinned key\n' \
+		"$fingerprint" >&2
 	exit 1
 }
-(cd "$work/tpm2-tss-$TSS_VERSION" && ./bootstrap &&
+gpg --batch --yes --dearmor --output "$TSS_KEYRING" "$TSS_SIGNER_KEY"
+gpgv --keyring "$TSS_KEYRING" "$TSS_SIGNATURE" "$TSS_TARBALL"
+tar -C "$work" -xf "$TSS_TARBALL"
+(cd "$work/tpm2-tss-$TSS_VERSION" &&
 	./configure --prefix="$prefix" --libdir="$prefix/lib" \
 		--disable-defaultflags --disable-fapi --disable-policy \
 		--disable-doxygen-doc \

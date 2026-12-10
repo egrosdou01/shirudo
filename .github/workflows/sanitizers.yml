@@ -149,20 +149,17 @@ jobs:
 
             apt-get update
             apt-get install -y --no-install-recommends \
-              autoconf \
-              autoconf-archive \
-              automake \
               bison \
               build-essential \
               ca-certificates \
               curl \
               flex \
               gawk \
+              gnupg \
+              gpgv \
               git \
               libltdl-dev \
               libluajit-5.1-dev \
-              libtool \
-              m4 \
               pkg-config \
               python3 \
               xz-utils

@@ -121,7 +121,8 @@ signed config image.
        cancelled or skipped passed over, and the issue of another
        workflow left alone
    * - ``t0012-dependency-pins``
-     - The versions, hashes and commit of OpenSSL, curl and tpm2-tss in
+     - The versions and hashes of OpenSSL and curl, and the version,
+       hash and signing-key fingerprint of tpm2-tss, in
        ``lvh-target-deps.sh``, ``msan-deps.sh``,
        ``sanitizer-openssl-deps.sh``, ``vm-toolchain.sh`` and the
        Coverity workflow match ``Makefile.target-deps``
@@ -181,7 +182,8 @@ signed config image.
        ``JOURNAL_STREAM`` names
    * - ``t1013-target-deps-pins``
      - ``make target-deps`` refuses a tarball that does not match the
-       recorded SHA-256 and a tpm2-tss checkout at another commit
+       recorded SHA-256, an unpinned tpm2-tss key, or a signature that
+       does not verify
 
 ``signing`` (2)
 ~~~~~~~~~~~~~~~
